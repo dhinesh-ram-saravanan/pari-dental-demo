@@ -734,17 +734,25 @@ h1:focus{outline:none}
   .rdoc.lpage .lbody{padding:10mm 20mm}
 }
 
-/* ---- "Pari" theme: white with the navy and teal of the clinic's logo. Chosen per browser; Linen stays the default. ---- */
+/* ---- "Pari" theme: bright cream with the navy and teal of the clinic's logo. Chosen per browser; Linen stays the default. ---- */
 :root[data-palette="linen"][data-brand="pari"]{
-  --paper:#f4f8fb;--surface:#ffffff;--sunk:#e8f0f5;--ink:#0a2463;--muted:#55657f;--line:#d3dee8;
-  --pri:#0a2a73;--pri-ink:#ffffff;--pri-soft:#e1eaf4;--pri-fg:#0a2a73;--pri-grad:linear-gradient(180deg,#123a94,#0a2a73);
-  --brass:#0d7f8a;--brass-ink:#ffffff;--brass-deep:#0b6f79;
-  --side-bg:#edf3f8;--side-grad:linear-gradient(180deg,#f3f7fb 0%,#e5eef6 100%);--side-ink:#0a2463;--side-muted:#55657f;--side-hover:#dbe7f1;--side-active:#0a2a73;
+  /* navy #002a69 and teal #0f9ca8 are sampled from the clinic's logo; the darker teal carries text */
+  --paper:#fffaf0;--surface:#ffffff;--sunk:#f5eedd;--ink:#00205a;--muted:#55657f;--line:#e6dcc6;
+  --pri:#002a69;--pri-ink:#ffffff;--pri-soft:#efe6d2;--pri-fg:#002a69;--pri-grad:linear-gradient(180deg,#0a3a86,#002a69);
+  --brass:#0b7f89;--brass-ink:#ffffff;--brass-deep:#0a727b;--logo-teal:#0f9ca8;
+  --side-bg:#fdf6e6;--side-grad:linear-gradient(180deg,#fff8ea 0%,#f8efda 100%);--side-ink:#00205a;--side-muted:#55657f;--side-hover:#f1e6cc;--side-active:#002a69;
   --ok:#2c6a3c;--ok-soft:#e2f0e5;--warn:#8a4a06;--warn-soft:#fbecd3;--bad:#c2261a;--bad-soft:#fbe3de;
   --enamel:#ffffff;--root:#e1e9f1;--tline:#8e9bb0;--t-decay:#d9531e;
-  --lift:0 1px 0 rgba(14,35,80,.03),0 0 0 1px var(--line);--float:0 18px 40px rgba(14,35,80,.20);
-  --bg-fade:radial-gradient(900px 480px at 102% -8%,rgba(13,127,138,.10),transparent 60%),radial-gradient(700px 420px at -8% 108%,rgba(10,42,115,.08),transparent 60%);
+  --lift:0 1px 2px rgba(0,42,105,.05),0 0 0 1px var(--line);--float:0 18px 44px rgba(0,42,105,.18);
+  --bg-fade:none;
 }
+/* the logo's tooth, large and soft, behind the page */
+[data-brand="pari"] body::after{content:"";position:fixed;inset:0 0 0 244px;z-index:-1;pointer-events:none;background:url(/pari-mark.jpg) center 46%/min(58vh,560px) no-repeat;opacity:.085;filter:blur(1.5px);mix-blend-mode:multiply}
+@media(max-width:899px){[data-brand="pari"] body::after{inset:0;background-size:min(70vw,360px)}}
+@media print{[data-brand="pari"] body::after{display:none}}
+[data-brand="pari"] .logo{background:#fff url(/pari-mark.jpg) center/82% no-repeat;box-shadow:0 0 0 1px var(--line)}
+[data-brand="pari"] .logo svg{opacity:0}
+[data-brand="pari"] .drbar i,[data-brand="pari"] .count{background-color:var(--brass)}
 .themesw{display:flex;gap:6px;margin-top:10px}
 .themesw button{flex:1;font:inherit;font-size:12px;font-weight:600;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--side-muted);cursor:pointer}
 .themesw button.on{background:var(--surface);color:var(--side-ink);border-color:var(--side-ink)}

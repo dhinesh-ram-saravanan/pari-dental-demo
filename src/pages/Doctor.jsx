@@ -160,7 +160,7 @@ function PCard({ db, r, first }) {
   return (
     <button type="button" className={'pcard sm' + (first ? ' next' : '')} onClick={() => setUi({ peek: p.id })}>
       <div className="top"><span>{r.k === 'q' ? `Token ${r.token} · arrived ${r.time}` : r.time + (late ? ' · late' : '')}</span>{p.cat === 'o' && <span className="badge cat-o">Ortho</span>}</div>
-      <div className="nm">{p.name}</div><div className="pr">{r.reason}</div>{first && <div className="sm" style={{ color: 'var(--brass-ink, var(--ink))', fontWeight: 700 }}>Next in line</div>}
+      <div className="nm">{p.name}</div><div className="pr">{r.reason}</div>{first && <div className="sm" style={{ color: 'var(--brass-deep, var(--ink))', fontWeight: 700 }}>Next in line</div>}
     </button>
   );
 }

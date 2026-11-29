@@ -114,14 +114,15 @@ test('colour theme: the logo’s navy and teal can be switched on, is remembered
   await fresh(page);
   await page.getByRole('group', { name: 'Colour theme' }).getByRole('button', { name: 'Pari blue' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-brand', 'pari');
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(244, 248, 251)');
-  for (const path of ['/#/front-desk', '/#/calendar', '/#/lab', '/#/inventory', '/#/patients/treatment', '/#/patients/p1', '/#/register', '/#/doctor', '/#/overview', '/#/clinic', '/#/reports']) {
+  expect(await page.evaluate(() => getComputedStyle(document.body, '::after').backgroundImage)).toContain('pari-mark.jpg'); // logo behind the page
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 250, 240)');
+  for (const path of ['/#/front-desk', '/#/calendar', '/#/lab', '/#/inventory', '/#/patients/treatment', '/#/patients/info', '/#/patients/p1', '/#/register', '/#/team', '/#/doctor', '/#/overview', '/#/clinic', '/#/reports', '/#/reports/new', '/#/tablet', '/#/form']) {
     await page.goto(path);
     await expect(page.locator('#main h1').first()).toBeVisible();
     await axe(page);
     await page.screenshot({ path: `screenshots/pari-${path.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: true });
   }
-  await page.reload();
+  await page.goto('/#/front-desk'); await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-brand', 'pari'); // remembered on this computer
   await page.getByRole('group', { name: 'Colour theme' }).getByRole('button', { name: 'Linen' }).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-brand', 'pari');
