@@ -707,33 +707,6 @@ h1:focus{outline:none}
 .stepsel{margin-top:6px;font-size:13px}
 .pill.lab{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-size:12px;padding:4px 10px;border-radius:999px}
 .pill.lab.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
-/* Clinic stationery (report letterhead, prescription pad), redrawn from the printed originals. */
-.lpage{display:flex;flex-direction:column;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff;color:#111}
-.rdoc.lpage{padding:0!important;min-height:1000px}
-.lpage .lbody{flex:1;padding:8mm 16mm 10mm}
-.ltop{text-align:center;padding:9mm 12mm 3mm}
-.lname{font:800 23pt/1.1 Arial,Helvetica,sans-serif;color:#0b6f9e;letter-spacing:.2px}
-.ltag{font:600 12.5pt/1.4 Georgia,serif;color:#c2187f;letter-spacing:.6px}
-.laddr{font-size:9.5pt;line-height:1.5;color:#222;margin-top:1.5mm}
-.ltop.pad{text-align:left;border-bottom:2px solid #0b6f9e;padding:8mm 10mm 3mm}
-.ltop.pad .lname{font-size:20pt}.ltop.pad .ltag{font-size:11pt}.ltop.pad .laddr{font-size:8.5pt}
-.ldoc{display:flex;justify-content:space-between;gap:8mm;font-size:10pt;line-height:1.35;margin-top:3mm}
-.lfoot{margin-top:auto;text-align:center;color:#fff;font-size:8.5pt;line-height:1.5;padding:2.5mm 6mm;background:linear-gradient(90deg,#e1128b,#7a8fd6 55%,#0a93d1)}
-.lfoot.pad{background:linear-gradient(90deg,#0b6f9e,#7a8fd6 55%,#e1128b);font-size:7.5pt}
-.rxwho{display:flex;justify-content:space-between;gap:6mm;font-size:10.5pt}.rxsub{color:#555;font-size:9pt}
-.rxallergy{margin:2mm 0 0;font-size:9.5pt;color:#b00020}
-.rxsym{font:400 26pt/1 Georgia,serif;color:#0b6f9e;margin:5mm 0 2mm}
-.rxtext{white-space:pre-line;font-size:11.5pt;line-height:1.7;margin:0}
-.rxsign{margin-top:18mm;text-align:right;font-size:10pt}.rxsign img{max-height:14mm}
-@page rx{size:A5;margin:0}
-@page letter{size:A4;margin:0}
-@media print{
-  .rxpage{page:rx;min-height:209mm}
-  .rpage:has(.rdoc.lpage){page:letter;padding:0!important}
-  .rdoc.lpage{min-height:296mm}
-  .rdoc.lpage .lbody{padding:10mm 20mm}
-}
-
 /* ---- "Pari" theme: bright cream with the navy and teal of the clinic's logo. Chosen per browser; Linen stays the default. ---- */
 :root[data-palette="linen"][data-brand="pari"]{
   /* navy #002a69 and teal #0f9ca8 are sampled from the clinic's logo; the darker teal carries text */
@@ -757,3 +730,23 @@ h1:focus{outline:none}
 .themesw button{flex:1;font:inherit;font-size:12px;font-weight:600;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--side-muted);cursor:pointer}
 .themesw button.on{background:var(--surface);color:var(--side-ink);border-color:var(--side-ink)}
 @media(max-width:899px){.themesw{display:none}}
+/* Clinic stationery for print: the report sits on the letterhead image, the prescription on the pad image. */
+.lpage{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,Helvetica,sans-serif;color:#111}
+.rdoc.lpage.onhead{padding:0!important;background:#fff url(/letterhead.jpg) top center/100% 100% no-repeat;aspect-ratio:905/1280;min-height:0}
+.rdoc.lpage.onhead .lbody{padding:25% 11% 11%}
+@page letter{size:A4;margin:0}
+/* the pad is 828 × 1280: half-letter proportions */
+@page rx{size:140mm 216mm;margin:0}
+.rxpage{position:relative;width:140mm;height:216mm;background:#fff url(/rx-pad.jpg) top center/100% 100% no-repeat;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rxpage>*{position:absolute;margin:0}
+.rxname{left:24.5%;top:22.35%;font-size:10.5pt}
+.rxdate{left:78.5%;top:22.35%;font-size:10.5pt}
+.rxsub{left:15%;top:27.6%;font-size:8.5pt;color:#444}.rxsub b{color:#b00020}
+.rxtext{left:12%;right:9%;top:33%;white-space:pre-line;font-size:11pt;line-height:1.7}
+.rxsign{right:8%;bottom:7%;text-align:right;font-size:9.5pt}.rxsign img{max-height:13mm}
+@media print{
+  .rxpage{page:rx}
+  .rpage:has(.rdoc.lpage){page:letter;padding:0!important}
+  .rdoc.lpage.onhead{width:210mm;height:297mm;aspect-ratio:auto}
+  .rdoc.lpage.onhead .lbody{padding:52mm 22mm 24mm}
+}

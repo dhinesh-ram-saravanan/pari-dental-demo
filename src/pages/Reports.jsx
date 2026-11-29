@@ -94,7 +94,7 @@ export function ReportEdit({ id }) {
               ))}
               <button type="button" className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ lines: [...r.lines, { name: '', amount: 0 }] })}>+ Add line</button>
               <p className="sm" style={{ margin: '8px 0 0' }}>Total <b>{inr(total(r))}</b></p>
-              <div className="row-actions" style={{ marginTop: 16 }}><Switch on={!!r.letterhead} label="Print the clinic letterhead" onChange={(v) => set({ letterhead: v })} /><span className="sm">Print the clinic letterhead <span className="muted">(switch off when printing on the pre-printed letterhead paper)</span></span></div>
+              <div className="row-actions" style={{ marginTop: 16 }}><Switch on={r.letterhead !== false} label="Print the clinic letterhead" onChange={(v) => set({ letterhead: v })} /><span className="sm">Print the clinic letterhead <span className="muted">(switch off when printing on the pre-printed letterhead paper)</span></span></div>
               <div className="lbl" style={{ marginTop: 16 }}>Digital signature</div>
               <div style={{ marginBottom: 8 }}><Segmented label="Signature" value={r.sigMode} options={[...(db.clinic.sig ? [['saved', 'Saved signature']] : []), ['draw', 'Draw'], ['upload', 'Upload image'], ['none', 'None']]} onChange={setMode} /></div>
               {r.sigMode === 'draw' && <>

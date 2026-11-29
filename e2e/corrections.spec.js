@@ -76,9 +76,7 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await page.getByLabel('Find patient').fill('lakshmi r'); // one match is chosen for you
   await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('p1');
   const preview = page.getByTestId('report-preview');
-  await expect(preview).toContainText('PARI DENTAL HOSPITAL');
-  await expect(preview).toContainText('For Happy and Healthy smile');
-  await expect(preview).toContainText('Working Hours (Monday-Saturday)');
+  expect(await preview.locator('.rdoc').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('letterhead.jpg'); // the clinic's own letterhead
   const pills = page.locator('.pills .ptog');
   expect(await pills.count()).toBeGreaterThan(2);
   await pills.filter({ hasText: 'RCT – molar' }).click();
@@ -90,24 +88,32 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await axe(page);
   await page.screenshot({ path: 'screenshots/desktop-report-letterhead.png', fullPage: true });
 
-  // prescription on the pad layout, one A5 page
+  // the doctor prints the prescription himself, before handing over, on the clinic's pad
   await page.goto('/#/doctor');
+  await page.getByRole('button', { name: 'Print prescription' }).click();
+  await expect(toast(page)).toContainText('Add the medicines under Prescription first');
   await page.getByText('Prescription', { exact: true }).click();
   await page.getByRole('button', { name: '+ Paracetamol 650mg' }).click();
+  await page.getByRole('button', { name: 'Print prescription' }).click();
+  const rx = page.locator('#print .rxpage');
+  expect(await rx.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rx-pad.jpg');
+  await expect(rx).toContainText('Mrs. Lakshmi Ramesh');
+  await expect(rx).toContainText('Allergic to: Penicillin');
+  await expect(rx).toContainText('Paracetamol 650mg');
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ path: 'screenshots/print-prescription.pdf', preferCSSPageSize: true });
+  expect((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length).toBe(1);
+  await page.emulateMedia({ media: 'screen' });
+  // ...and can start the report from the same screen, with the patient already chosen
+  await page.getByRole('button', { name: 'Write report' }).click();
+  await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('p1');
+  // reception can still print it at checkout
+  await page.goto('/#/doctor');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Print' }).click();
-  const rx = page.locator('#print .rxpage');
-  await expect(rx).toContainText('Dr.M.Narasimman MDS');
-  await expect(rx).toContainText('Prosthodontist & Implantologist');
-  await expect(rx).toContainText('Patient Name: Mrs. Lakshmi Ramesh');
-  await expect(rx).toContainText('Allergic to: Penicillin');
-  await expect(rx).toContainText('Paracetamol 650mg');
-  await page.emulateMedia({ media: 'print' });
-  await page.screenshot({ path: 'screenshots/print-prescription.png', fullPage: true });
-  const pdf = await page.pdf({ path: 'screenshots/print-prescription.pdf', preferCSSPageSize: true });
-  expect((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length).toBe(1);
+  await expect(page.locator('#print .rxpage')).toContainText('Paracetamol 650mg');
 });
 
 test('colour theme: the logo’s navy and teal can be switched on, is remembered, and passes the contrast check', async ({ page }) => {

@@ -75,34 +75,16 @@ export function ReceiptPrint({ db, visit }) {
   );
 }
 
-// The clinic's stationery, redrawn for print: letterhead across the top, working-hours bar along the bottom.
-function LetterTop({ db, rx }) {
-  const c = db.clinic;
-  return (
-    <header className={'ltop' + (rx ? ' pad' : '')}>
-      <div className="lname">{c.name.toUpperCase()}</div>
-      <div className="ltag">{c.tagline}</div>
-      <div className="laddr">{c.addr}{rx ? <> ✉ {c.email}</> : <><br />Clinic: <b>{c.phone}</b>, Mobile: <b>{c.mobile}</b> ✉ {c.email}</>}</div>
-      {rx && <div className="ldoc"><div><b>{c.doctorLine}</b><br />{c.speciality}</div><div>Clinic : <b>{c.phone}</b><br />Mobile: <b>{c.mobile}</b></div></div>}
-    </header>
-  );
-}
-const LetterFoot = ({ db, rx }) => <footer className={'lfoot' + (rx ? ' pad' : '')}><b>Working Hours (Monday-Saturday)</b><br />{db.clinic.hours}</footer>;
-
-// Prescription, on the clinic's prescription pad layout (A5).
+// Prescription, printed on the clinic's own prescription pad image; the text sits in the pad's blank areas.
 export function RxPrint({ db, visit }) {
   const p = P(db, visit.pid);
   return (
-    <div className="lpage rxpage">
-      <LetterTop db={db} rx />
-      <div className="lbody">
-        <div className="rxwho"><span><b>Patient Name:</b> {p.title} {p.name} <span className="rxsub">({ageOf(p) ?? '–'} / {p.sex} · Reg. {p.reg})</span></span><span><b>Date:</b> {fmtS(visit.date)}</span></div>
-        {p.allergy && <p className="rxallergy">Allergic to: <b>{p.allergy}</b></p>}
-        <div className="rxsym">℞</div>
-        <p className="rxtext">{visit.rx}</p>
-        <p className="rxsign">{db.clinic.sig && <><img src={db.clinic.sig} alt="Signature" /><br /></>}{db.clinic.doctorLine}</p>
-      </div>
-      <LetterFoot db={db} rx />
+    <div className="rxpage">
+      <span className="rxname">{p.title} {p.name}</span>
+      <span className="rxdate">{fmtS(visit.date)}</span>
+      <span className="rxsub">{ageOf(p) ?? '–'} / {p.sex} · Reg. {p.reg}{p.allergy && <b> · Allergic to: {p.allergy}</b>}</span>
+      <p className="rxtext">{visit.rx}</p>
+      <p className="rxsign">{db.clinic.sig && <><img src={db.clinic.sig} alt="Signature" /><br /></>}{db.clinic.doctorLine}</p>
     </div>
   );
 }
@@ -112,8 +94,8 @@ export function ReportDoc({ db, r }) {
   const p = P(db, r.pid), tot = sum(r.lines, (l) => l.amount);
   const rs = (n) => '- Rs ' + Number(n || 0).toLocaleString('en-IN');
   return (
-    <div className={'rdoc' + (r.letterhead ? ' lpage' : '')}>
-      {r.letterhead && <LetterTop db={db} />}
+    // On unless switched off: the page is the clinic's own letterhead, with the letter set in its blank area.
+    <div className={'rdoc' + (r.letterhead !== false ? ' lpage onhead' : '')}>
       <div className="lbody">
       <div className="rd-date">{longDate(r.date)}</div>
       <h2>DENTAL TREATMENT REPORT</h2>
@@ -130,7 +112,6 @@ export function ReportDoc({ db, r }) {
       )}
       <div className="sign">{r.sig ? <img src={r.sig} alt="Signature" /> : <div style={{ height: 60 }} />}{db.clinic.doctorLine || DOCTOR}<br />For {db.clinic.name}</div>
       </div>
-      {r.letterhead && <LetterFoot db={db} />}
     </div>
   );
 }

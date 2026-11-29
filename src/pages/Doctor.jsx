@@ -7,6 +7,7 @@ import { useDb, useUi, setUi, run, update, toast, go } from '../data/store.js';
 import { P, SV, svByName, tq, curQ, todayRows, alertsOf, openCases, procOf, pendingAppr, itemText } from '../data/selectors.js';
 import { handOver, takeBack } from '../data/actions.js';
 import { labFor, labText } from '../logic/lab.js';
+import { RxPrint } from '../components/Prints.jsx';
 import { ageOf } from '../logic/age.js';
 import { today, fmtD, nowT, minsAgo, inr, sum, uid, sortBy } from '../logic/format.js';
 import { MARKS, NEXTS, RX, ALLERGY_CLASH } from '../data/constants.js';
@@ -95,7 +96,10 @@ function Consult({ db, cur, d }) {
   return (
     <>
       <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · sent in by reception</div>
-      <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Record sheet</button></Head>
+      <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Record sheet</button>
+        {/* the doctor usually hands these over himself, before the patient goes back to reception */}
+        <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
+        <button type="button" className="btn ghost" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button></Head>
       <FormCard p={p} />
       {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the supplier (${fmtD(o.arrivedOn)}). Ready to fit.` : `is with the supplier${o.lab ? ', ' + o.lab : ''}, measured ${fmtD(o.measuredOn)}${o.expected ? ', expected ' + fmtD(o.expected) : ''}.`}</p>)}
       <div className="panel">
