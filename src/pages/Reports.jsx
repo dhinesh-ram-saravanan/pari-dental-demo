@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import SignaturePad from '../components/SignaturePad.jsx';
-import { SortHeader, Segmented, Switch } from '../components/controls.jsx';
+import { SortHeader, Segmented, Switch, Pills, Field } from '../components/controls.jsx';
 import { Head } from '../components/PatientBits.jsx';
 import { ReportDoc } from '../components/Prints.jsx';
 import { useDb, getDb, useUi, update, setUi, toast, go } from '../data/store.js';
-import { P } from '../data/selectors.js';
-import { repDefaults } from '../logic/report.js';
-import { today, fmtD, inr, sum, uid, sortBy } from '../logic/format.js';
+import { P, findPatients } from '../data/selectors.js';
+import { repDefaults, reportVisits } from '../logic/report.js';
+import { today, fmtD, fmtS, inr, sum, uid, sortBy } from '../logic/format.js';
 
 const total = (r) => sum(r.lines, (l) => l.amount);
 const printReport = (db, r) => setUi({ print: <div className="rpage"><ReportDoc db={db} r={r} /></div> });
@@ -40,13 +40,17 @@ export function ReportEdit({ id }) {
     const d = getDb(), ex = d.reports.find((x) => x.id === id);
     if (ex) return structuredClone(ex);
     const p0 = pre && P(d, pre); // started from a patient's record: already filled in
-    return { pid: p0 ? p0.id : '', date: today(), body: '', lines: [], ...(p0 ? repDefaults(d, p0) : {}), sigMode: d.clinic.sig ? 'saved' : 'draw', sig: d.clinic.sig || null };
+    return { pid: p0 ? p0.id : '', date: today(), body: '', lines: [], visitIds: [], letterhead: true, ...(p0 ? repDefaults(d, p0) : {}), sigMode: d.clinic.sig ? 'saved' : 'draw', sig: d.clinic.sig || null };
   });
   const [dirty, setDirty] = useState(false);
-  const refill = (p1) => { if (dirty && !window.confirm('Replace the text and costs you have edited with a fresh draft from the record?')) return; setDirty(false); set({ pid: p1.id, ...repDefaults(db, p1) }); };
+  const [q, setQ] = useState('');
+  const refill = (p1, ids = p1.id === r.pid ? r.visitIds : []) => { if (dirty && !window.confirm('Replace the text and costs you have edited with a fresh draft from the record?')) return; setDirty(false); set({ pid: p1.id, visitIds: ids, ...repDefaults(db, p1, ids) }); };
   const [padKey, setPadKey] = useState(0);
   const set = (patch) => setR((x) => ({ ...x, ...patch }));
-  const p = r.pid && P(db, r.pid), pts = [...db.patients].sort((a, b) => a.name.localeCompare(b.name));
+  const p = r.pid && P(db, r.pid), hits = q.trim().length > 1 ? findPatients(db, q) : null;
+  const pts = [...(hits || db.patients)].sort((a, b) => a.name.localeCompare(b.name)).slice(0, 200);
+  if (p && !pts.includes(p)) pts.unshift(p);
+  const visits = p ? reportVisits(db, p.id) : [], ids = r.visitIds || [];
   const setLine = (i, patch) => set({ lines: r.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const save = (print) => {
     if (!r.pid || !p) return toast('Choose a patient');
@@ -67,9 +71,15 @@ export function ReportEdit({ id }) {
       <Head title={r.id ? 'Edit report' : 'New report'}><button type="button" className="btn ghost" onClick={() => go('/reports')}>Cancel</button><button type="button" className="btn" onClick={() => save(false)}>Save</button><button type="button" className="btn primary" onClick={() => save(true)}>Save and print</button></Head>
       <div className="split repsplit">
         <div className="left" style={{ position: 'static', maxHeight: 'none' }}>
+          <Field label="Find patient" hint={hits ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : 'Type a name, mobile or Reg. No., then choose below'}><input type="search" placeholder="Start typing" value={q} onChange={(e) => { setQ(e.target.value); const h = findPatients(db, e.target.value); if (h.length === 1 && h[0].id !== r.pid) refill(h[0], []); }} /></Field>
           <label>Patient<select value={r.pid} onChange={(e) => (e.target.value ? refill(P(db, e.target.value)) : set({ pid: '' }))}><option value="">Choose a patient</option>{pts.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.reg}</option>)}</select></label>
           {p ? (
             <>
+              {visits.length > 0 && <>
+                <div className="lbl">Visits this report covers</div>
+                <Pills options={visits.slice(0, 24).map((v) => [v.id, `${fmtS(v.date)} · ${v.services.map((s) => s.name).join(', ')}`, ids.includes(v.id)])} onToggle={(id) => refill(p, ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id])} />
+                <p className="sm muted" style={{ margin: '6px 0 12px' }}>{ids.length ? `${ids.length} visit${ids.length > 1 ? 's' : ''} chosen.` : 'None chosen: the latest treatment plan is used.'} Tap one or several.</p>
+              </>}
               <label>Date<input type="date" value={r.date} onChange={(e) => set({ date: e.target.value || today() })} /></label>
               <label>Report text<textarea rows="9" value={r.body} onChange={(e) => { setDirty(true); set({ body: e.target.value }); }} /></label>
               {/\[[^\]]+\]/.test(r.body) && <p className="warnline">Fill in the part in [square brackets] before printing.</p>}
@@ -84,7 +94,7 @@ export function ReportEdit({ id }) {
               ))}
               <button type="button" className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => set({ lines: [...r.lines, { name: '', amount: 0 }] })}>+ Add line</button>
               <p className="sm" style={{ margin: '8px 0 0' }}>Total <b>{inr(total(r))}</b></p>
-              <div className="row-actions" style={{ marginTop: 16 }}><Switch on={!!r.letterhead} label="Print the clinic letterhead" onChange={(v) => set({ letterhead: v })} /><span className="sm">Print the clinic name and address at the top <span className="muted">(off for pre-printed paper)</span></span></div>
+              <div className="row-actions" style={{ marginTop: 16 }}><Switch on={!!r.letterhead} label="Print the clinic letterhead" onChange={(v) => set({ letterhead: v })} /><span className="sm">Print the clinic letterhead <span className="muted">(switch off when printing on the pre-printed letterhead paper)</span></span></div>
               <div className="lbl" style={{ marginTop: 16 }}>Digital signature</div>
               <div style={{ marginBottom: 8 }}><Segmented label="Signature" value={r.sigMode} options={[...(db.clinic.sig ? [['saved', 'Saved signature']] : []), ['draw', 'Draw'], ['upload', 'Upload image'], ['none', 'None']]} onChange={setMode} /></div>
               {r.sigMode === 'draw' && <>

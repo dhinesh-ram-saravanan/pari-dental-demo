@@ -3,17 +3,20 @@
 import { today, addDays, uid } from './format.js';
 
 export const LAB_STEPS = { waiting: 'Waiting for supplier', arrived: 'Arrived, to be fitted', fitted: 'Fitted', cancelled: 'Cancelled' };
+// The lab collects and returns on weekdays only: n working days after `from`.
+export function labDue(from, n = 5) { let d = from; while (n > 0) { d = addDays(d, 1); const wd = new Date(d + 'T00:00:00').getDay(); if (wd !== 0 && wd !== 6) n--; } return d; }
 export const labOpen = (db) => db.labOrders.filter((o) => o.status === 'waiting' || o.status === 'arrived');
 export const labFor = (db, pid) => labOpen(db).filter((o) => o.pid === pid);
 export const labOverdue = (db) => db.labOrders.filter((o) => o.status === 'waiting' && o.expected && o.expected < today());
 export const fittingBooked = (db, o) => db.appointments.find((a) => a.pid === o.pid && a.status === 'booked' && a.date >= today());
-// Arrived, and the patient has neither a booking nor a place in today's queue: reception should call them.
-export const labToCall = (db) => db.labOrders.filter((o) => o.status === 'arrived' && !fittingBooked(db, o) && !db.queue.some((q) => q.pid === o.pid && q.date === today() && q.status !== 'done'));
+// Arrived, and reception still has to ring: either to say it has come (they may want an earlier slot)
+// or because no fitting is booked. Not while the patient is already in today's queue.
+export const labToCall = (db) => db.labOrders.filter((o) => o.status === 'arrived' && (!o.calledOn || !fittingBooked(db, o)) && !db.queue.some((q) => q.pid === o.pid && q.date === today() && q.status !== 'done'));
 export const labText = (o) => o.name + (o.teeth?.length ? ' ' + o.teeth.join(',') : '');
 
 export function createLabOrder(db, { pid, svc, teeth, caseId, itemId }) {
   const last = [...db.labOrders].reverse().find((o) => o.svcId === svc.id && o.lab) || [...db.labOrders].reverse().find((o) => o.lab);
-  const o = { id: 'l' + uid(), pid, svcId: svc.id, name: svc.name, teeth, caseId, itemId, measuredOn: today(), status: 'waiting', lab: last?.lab || '', expected: addDays(today(), svc.labDays || 7), cost: '', arrivedOn: '', fittedOn: '' };
+  const o = { id: 'l' + uid(), pid, svcId: svc.id, name: svc.name, teeth, caseId, itemId, measuredOn: today(), status: 'waiting', lab: last?.lab || '', expected: labDue(today()), cost: '', arrivedOn: '', fittedOn: '' };
   db.labOrders.push(o);
   return o;
 }

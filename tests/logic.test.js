@@ -13,7 +13,8 @@ import { invStatus, invQty, useStock as takeStock, stockIn } from '../src/logic/
 import { kpiNumbers, kpis } from '../src/logic/kpi.js';
 import { addToQueue, bookAppt, submitBooking, sendIn, handOver, coInit, checkout, payDue, decideApproval, cancelBooking, removeFromQueue, backToWaiting, firstFree } from '../src/data/actions.js';
 import { curQ, tq, nextWaiting, registerRows, findPatients, frontNotices } from '../src/data/selectors.js';
-import { labFor, labToCall, labOverdue, markArrived, setLabDetails, cancelLab, labItemErrors, addLabItem } from '../src/logic/lab.js';
+import { labFor, labToCall, labOverdue, markArrived, setLabDetails, cancelLab, labItemErrors, addLabItem, labDue } from '../src/logic/lab.js';
+import { repDefaults, reportVisits } from '../src/logic/report.js';
 import { packForm, unpackForm } from '../src/logic/handoff.js';
 import { takeBack, reopenCheckout, deletePayment } from '../src/data/actions.js';
 import { MED } from '../src/data/constants.js';
@@ -495,6 +496,73 @@ describe('call and confirm: one list of everyone reception must ring', () => {
     expect(n.text).toMatch(/1 checkout not finished from an earlier day/);
     expect(checkout(db, { ...coInit(db, q.id), paid: '0' }).ok).toBe(true);
     expect(frontNotices(db).some((x) => x.k.startsWith('oldco:'))).toBe(false);
+  });
+});
+
+describe('corrections from the clinic', () => {
+  const rct = () => db.services.find((s) => s.name === 'RCT – molar');
+  const visit = (pid, recs, caseId = 'new') => { addToQueue(db, pid, 'Walk-in'); sendIn(db, tq(db).find((q) => q.pid === pid && q.status === 'waiting').id); return handOver(db, { pid, caseId, recs, close: false }); };
+  it('a treatment charged once runs over several sittings, numbered automatically', () => {
+    const cur = curQ(db); handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: 'Consultation', teeth: '', price: '200' }] });
+    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '5000', when: 'sitting' }]);
+    const c = db.cases.at(-1), it = c.items[0], v1 = db.visits.at(-1);
+    expect(v1.services[0]).toMatchObject({ step: 'Sitting 1', price: 5000 });
+    expect([it.done, it.sittings, c.status]).toEqual([false, 1, 'open']);
+    expect(db.charts.p5?.['36']).toBeUndefined();
+    checkout(db, { ...coInit(db, tq(db).find((q) => q.pid === 'p5').id), paid: '5000' });
+    const owed = bal(db, 'p5');
+    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '0', when: 'sitting', planItemId: it.id }], c.id);
+    expect(db.visits.at(-1).services[0]).toMatchObject({ step: 'Sitting 2', price: 0 });
+    expect(it.price).toBe(5000); // the plan keeps the real price
+    expect(priceApprovals(db, db.visits.at(-1).services, 'p5', t)).toEqual([]);
+    checkout(db, { ...coInit(db, tq(db).find((q) => q.pid === 'p5' && q.status === 'checkout').id), paid: '0' });
+    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '0', when: 'done', planItemId: it.id }], c.id);
+    expect(db.visits.at(-1).services[0].step).toBe('Sitting 3, completed');
+    expect([it.done, it.sittings, db.charts.p5['36']]).toEqual([true, 3, 'rct']);
+    expect(bal(db, 'p5')).toBe(owed); // charged once
+  });
+  it('taking a sitting back restores the count', () => {
+    const cur = curQ(db);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '5000', when: 'sitting' }], close: false });
+    const back = takeBack(db, cur.id);
+    expect(back.draft.recs[0].when).toBe('sitting');
+    expect(db.cases.some((c) => c.pid === cur.pid && c.items.some((x) => x.sittings))).toBe(false);
+  });
+  it('the lab works Monday to Friday: 5 working days skips the weekend', () => {
+    expect(labDue('2026-11-27')).toBe('2026-12-04'); // Friday → next Friday
+    expect(labDue('2026-11-28')).toBe('2026-12-04'); // Saturday
+    expect(labDue('2026-11-30')).toBe('2026-12-07'); // Monday → next Monday
+    expect(labDue('2026-11-30', 1)).toBe('2026-12-01');
+  });
+  it('a measurement checkout books the fitting; an early arrival puts the patient on the call list until told', () => {
+    const crown = db.services.find((s) => s.name === 'PFM crown'), cur = curQ(db);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' }], close: false });
+    const co = coInit(db, cur.id);
+    expect(co).toMatchObject({ nextMode: 'book', date: labDue(t), reason: 'PFM crown 36 fitting' });
+    checkout(db, { ...co, paid: '4000' });
+    const o = labFor(db, cur.pid).at(-1);
+    expect(o.expected).toBe(labDue(t));
+    expect(callEntries(db).toCall.some((e) => e.pid === cur.pid)).toBe(false); // still with the lab
+    markArrived(db, o.id);
+    const e = callEntries(db).toCall.find((x) => x.pid === cur.pid);
+    expect(e.apptId).toBeTruthy();
+    expect(e.reason).toMatch(/has arrived, fitting is on \d\d\/\d\d: offer an earlier slot/);
+    entryCalled(db, e);
+    const l = callEntries(db);
+    expect([...l.toCall, ...l.called].some((x) => x.pid === cur.pid)).toBe(false); // told, and already booked
+    // fitted early: the slot that was held is freed
+    addToQueue(db, cur.pid, 'Walk-in'); sendIn(db, tq(db).at(-1).id);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'PFM crown', teeth: '36', price: '0', when: 'fit' }], close: true });
+    expect(db.appointments.find((a) => a.id === e.apptId).status).toBe('cancelled');
+  });
+  it('a report can cover one visit or several', () => {
+    const p = db.patients.find((x) => x.id === 'p1'), vs = reportVisits(db, 'p1');
+    expect(vs.length).toBeGreaterThan(2);
+    expect(vs[0].date >= vs[1].date).toBe(true);
+    const one = repDefaults(db, p, [vs.at(-1).id]), two = repDefaults(db, p, [vs.at(-1).id, vs.at(-2).id]);
+    expect(one.lines.map((l) => l.name).join()).toMatch(/Consultation/);
+    expect(two.lines.length).toBeGreaterThan(one.lines.length);
+    expect(repDefaults(db, p).lines).toEqual(repDefaults(db, p, []).lines);
   });
 });
 

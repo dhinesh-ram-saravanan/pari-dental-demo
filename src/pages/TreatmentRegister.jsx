@@ -23,7 +23,7 @@ export default function TreatmentRegister() {
   const saveRemark = (ref, v) => { const [k, id] = ref.split(':'); update((d) => { (k === 'v' ? d.visits : d.queue).find((x) => x.id === id).remarks = v; }); toast('Remark saved'); };
   return (
     <>
-      <Head title="Patient treatment register" sub="Every visit, filled in automatically from the front desk and the doctor."><button type="button" className="btn ghost" onClick={() => setUi({ print: <RegisterPrint rows={rows} from={f.from} to={f.to} /> })}>Print</button></Head>
+      <Head title="Patient register" sub="Every visit, filled in automatically from the front desk and the doctor."><button type="button" className="btn ghost" onClick={() => setUi({ print: <RegisterPrint rows={rows} from={f.from} to={f.to} /> })}>Print</button></Head>
       <div className="filters">
         <label>From<input type="date" value={f.from} onChange={(e) => set({ from: e.target.value, to: f.to < e.target.value ? e.target.value : f.to })} /></label>
         <label>To<input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} /></label>
@@ -36,7 +36,7 @@ export default function TreatmentRegister() {
         <span><b>{rows.length}</b> visits</span><span><b>{new Set(rows.map((r) => r.pid)).size}</b> patients</span><span>Collected <b>{inr(sum(rows, (r) => r.pay))}</b></span>
         {f.pay === 'owes' && <span>Owed <b style={{ color: 'var(--bad)' }}>{inr(sum([...new Map(rows.map((r) => [r.pid, r.owes])).values()], (x) => x))}</b></span>}
       </div>
-      <div className="list" style={{ overflow: 'auto' }} tabIndex={0} role="region" aria-label="Treatment register table">
+      <div className="list" style={{ overflow: 'auto' }} tabIndex={0} role="region" aria-label="Patient register table">
         <table className="tbl reg">
           <thead><tr>{COLS.map(([k, l, cls]) => <th key={k} className={cls}><SortHeader sort={sort} setSort={setSort} k={k} label={l} /></th>)}</tr></thead>
           <tbody>

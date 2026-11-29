@@ -3,7 +3,7 @@ import ToothChart from '../components/ToothChart.jsx';
 import Modal from '../components/Modal.jsx';
 import { Segmented } from '../components/controls.jsx';
 import { Head, FormCard, SheetTable, VisitsList } from '../components/PatientBits.jsx';
-import { useDb, useUi, setUi, run, update, go } from '../data/store.js';
+import { useDb, useUi, setUi, run, update, toast, go } from '../data/store.js';
 import { P, SV, svByName, tq, curQ, todayRows, alertsOf, openCases, procOf, pendingAppr, itemText } from '../data/selectors.js';
 import { handOver, takeBack } from '../data/actions.js';
 import { labFor, labText } from '../logic/lab.js';
@@ -16,14 +16,16 @@ const blankRec = (teeth = '') => ({ key: uid(), svcId: '', name: '', teeth, pric
 const stepFor = (db, pid, s) => (!s?.lab ? 'done' : labFor(db, pid).some((o) => o.svcId === s.id) ? 'fit' : 'measure');
 const recFromItem = (db, x, pid) => {
   const s = SV(db, x.svcId) || svByName(db, x.name), when = stepFor(db, pid, s);
+  // a treatment already started carries on as the next sitting, already paid for
+  if (x.sittings) return { key: uid(), svcId: s?.id || 'other', name: x.name, teeth: x.teeth.join(', '), price: '0', planItemId: x.id, when: 'sitting' };
   return { key: uid(), svcId: s?.id || 'other', name: x.name, teeth: x.teeth.join(', '), price: when === 'fit' ? '0' : x.price ? String(x.price) : '', planItemId: x.id, when };
 };
 
 function newDraft(db, cur) {
   const oc = openCases(db, cur.pid), here = labFor(db, cur.pid).find((o) => o.status === 'arrived');
-  // lab work that has arrived is what this visit is for
-  const nx = (here && oc.flatMap((c) => c.items).find((x) => x.id === here.itemId && !x.done)) || oc[0]?.items.find((x) => !x.done);
-  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: oc[0]?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13, recs: [nx ? recFromItem(db, nx, cur.pid) : blankRec()] };
+  // what this visit is for: lab work that has arrived, else a treatment already started (next sitting), else the next planned item
+  const all = oc.flatMap((c) => c.items), nx = (here && all.find((x) => x.id === here.itemId && !x.done)) || all.find((x) => !x.done && x.sittings) || oc[0]?.items.find((x) => !x.done);
+  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: oc[0]?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13, ...(nx ? { caseId: oc.find((c) => c.items.includes(nx)).id } : {}), recs: [nx ? recFromItem(db, nx, cur.pid) : blankRec()] };
 }
 
 // The patient card as a sheet: form, record sheet, open plan, chart. Also used by the front-desk search.
@@ -49,7 +51,8 @@ function Consult({ db, cur, d }) {
   const used = new Set(d.recs.map((r) => r.planItemId).filter(Boolean)), pending = items.filter((x) => !x.done && !used.has(x.id));
   // A plan stays open while anything is still planned or a next visit is asked for.
   const measuring = d.recs.some((r) => r.name && r.when === 'measure'), orders = labFor(db, p.id);
-  const closeIt = d.close ?? (pending.length === 0 && !d.nextIn && !d.recs.some((r) => r.name && (r.when === 'later' || r.when === 'measure')));
+  const closeIt = d.close ?? (pending.length === 0 && !d.nextIn && !d.recs.some((r) => r.name && ['later', 'measure', 'sitting'].includes(r.when)));
+  const sitNo = (r) => (items.find((x) => x.id === r.planItemId)?.sittings || 0) + 1;
   const nextReason = d.reasonTouched ? d.nextReason : pending[0] ? itemText(pending[0]) : p.cat === 'o' ? 'Monthly adjustment' : 'Review';
   // Clinical notes start from each treatment's usual note; the doctor can change every word.
   const notes = d.notesTouched ? d.notes : [...new Set(d.recs.filter((r) => r.when !== 'later' && r.when !== 'measure').map((r) => SV(db, r.svcId)?.note).filter(Boolean))].join(' ');
@@ -62,12 +65,26 @@ function Consult({ db, cur, d }) {
     const s = v && v !== 'other' ? SV(db, v) : null, r = d.recs[i];
     // choosing something that is already planned picks up its teeth and price, and ticks the plan
     const plan = s && items.find((x) => !x.done && !used.has(x.id) && x.name === s.name);
-    const when = r.when === 'later' ? 'later' : stepFor(db, p.id, s);
-    setRec(i, { svcId: v, planItemId: plan?.id || null, name: s ? s.name : '', when, teeth: r.teeth || (plan ? plan.teeth.join(', ') : ''), price: when === 'fit' ? '0' : plan?.price ? String(plan.price) : s ? (s.price ? String(s.price) : '') : r.price });
+    const when = r.when === 'later' ? 'later' : plan?.sittings ? 'sitting' : stepFor(db, p.id, s);
+    setRec(i, { svcId: v, planItemId: plan?.id || null, name: s ? s.name : '', when, teeth: r.teeth || (plan ? plan.teeth.join(', ') : ''), price: when === 'fit' || plan?.sittings ? '0' : plan?.price ? String(plan.price) : s ? (s.price ? String(s.price) : '') : r.price });
   };
   const opts = (cat) => db.services.filter((x) => x.cat === cat && x.active).map((x) => <option key={x.id} value={x.id}>{x.name}{x.price ? ' · ' + inr(x.price) : ''}</option>);
   // Marking keeps the teeth selected, so the same teeth can go straight into a treatment row.
-  const mark = (m) => update((x) => { const ch = (x.charts[p.id] = x.charts[p.id] || {}); d.teeth.forEach((n) => { if (m) ch[n] = m; else delete ch[n]; }); });
+  const mark = (m) => {
+    const was = { ...(d.marked || {}) }; d.teeth.forEach((n) => { if (!(n in was)) was[n] = db.charts[p.id]?.[n] || ''; }); // remembered so a wrong mark can be undone
+    update((x) => { const ch = (x.charts[p.id] = x.charts[p.id] || {}); d.teeth.forEach((n) => { if (m) ch[n] = m; else delete ch[n]; }); });
+    set({ marked: was });
+  };
+  // Pressing a tooth marked during this visit again takes the mark back off.
+  const pressTooth = (n) => {
+    if (d.teeth.includes(n) && d.marked && n in d.marked && (db.charts[p.id]?.[n] || '') !== d.marked[n]) {
+      const back = d.marked[n], rest = { ...d.marked }; delete rest[n];
+      update((x) => { const ch = (x.charts[p.id] = x.charts[p.id] || {}); if (back) ch[n] = back; else delete ch[n]; });
+      set({ teeth: d.teeth.filter((x) => x !== n), marked: rest }); toast(`Mark on tooth ${n} removed`);
+      return;
+    }
+    set({ teeth: d.teeth.includes(n) ? d.teeth.filter((x) => x !== n) : [...d.teeth, n] });
+  };
   // Selected teeth go to the first row that has a treatment but no teeth yet, else to a new row. Nothing is overwritten.
   const teethToRec = () => {
     const tt = [...d.teeth].sort().join(', '), k = d.recs.findIndex((r) => !r.teeth && (!r.svcId || SV(db, r.svcId)?.marks || r.svcId === 'other'));
@@ -86,7 +103,7 @@ function Consult({ db, cur, d }) {
           {cs.length > 0 && <select style={{ width: 'auto' }} aria-label="Treatment plan" value={d.caseId} onChange={(e) => set({ caseId: e.target.value, close: null, reasonTouched: false, recs: d.recs.map((r) => ({ ...r, planItemId: null })) })}>{cs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}<option value="new">+ New plan</option></select>}
         </div>
         <Segmented label="Teeth shown" value={d.milk ? 'milk' : 'adult'} options={[['adult', 'Adult teeth'], ['milk', 'Milk teeth']]} onChange={(v) => set({ milk: v === 'milk', teeth: [] })} />
-        <ToothChart chart={db.charts[p.id]} selected={d.teeth} k={d.milk ? 0.7 : 0.55} milk={d.milk} onToggle={(n) => set({ teeth: d.teeth.includes(n) ? d.teeth.filter((x) => x !== n) : [...d.teeth, n] })} />
+        <ToothChart chart={db.charts[p.id]} selected={d.teeth} k={d.milk ? 0.7 : 0.55} milk={d.milk} onToggle={pressTooth} />
         {d.teeth.length > 0 && (
           <div className="marks"><span className="sm muted">{d.teeth.join(', ')}:</span>
             {Object.entries(MARKS).map(([k, l]) => <button type="button" className="mk" key={k} onClick={() => mark(k)}><i style={{ background: `var(--t-${k})` }} />{l}</button>)}
@@ -103,7 +120,8 @@ function Consult({ db, cur, d }) {
               </select>
               {r.svcId === 'other' && <input value={r.name} placeholder="Type the treatment" aria-label={`Treatment ${i + 1} name`} style={{ marginTop: 6 }} onChange={(e) => setRec(i, { name: e.target.value })} />}
               {r.name && <select className="stepsel" aria-label={`Step for treatment ${i + 1}`} value={r.when || 'done'} onChange={(e) => setRec(i, { when: e.target.value, price: e.target.value === 'fit' && r.price === String(SV(db, r.svcId)?.price) ? '0' : r.price })}>
-                {SV(db, r.svcId)?.lab ? <><option value="measure">Measurement taken today (goes to the supplier)</option><option value="fit">Fitted today</option></> : <option value="done">Done today</option>}
+                {SV(db, r.svcId)?.lab ? <><option value="measure">Measurement taken today (goes to the supplier)</option><option value="fit">Fitted today</option></>
+                  : <><option value="done">{sitNo(r) > 1 ? `Sitting ${sitNo(r)} today, treatment completed` : 'Completed today'}</option><option value="sitting">Sitting {sitNo(r)} today, more sittings needed</option></>}
                 <option value="later">Planned for a later visit</option>
               </select>}
             </div>
@@ -115,9 +133,9 @@ function Consult({ db, cur, d }) {
         <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => set({ recs: [...d.recs, blankRec([...d.teeth].sort().join(', '))], teeth: [] })}>+ Add treatment</button>
         {pending.length > 0 && <p className="sm muted" style={{ margin: '12px 0 0' }}>Still planned: {pending.map((x, i) => <span key={x.id}>{i > 0 && ', '}<button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{itemText(x)}</button></span>)}</p>}
         <label style={{ marginTop: 12 }}>Clinical notes<textarea rows="2" value={notes} placeholder="Findings and what was done. Filled in from the treatments you choose." onChange={(e) => set({ notes: e.target.value, notesTouched: true })} /></label>
-        <label>Remarks for the register (optional)<input value={d.remarks} placeholder="Shown in the treatment register" onChange={(e) => set({ remarks: e.target.value })} /></label>
+        <label>Remarks for the register (optional)<input value={d.remarks} placeholder="Shown in the patient register" onChange={(e) => set({ remarks: e.target.value })} /></label>
         <div className="sec">Next visit</div>
-        {measuring && <p className="sm muted" style={{ margin: '-4px 0 8px' }}>Lab work goes to the supplier. Reception calls the patient when it arrives, so no date is needed now.</p>}
+        {measuring && <p className="sm muted" style={{ margin: '-4px 0 8px' }}>Lab work goes to the supplier. Reception books the fitting at checkout, allowing the lab 5 working days.</p>}
         <div className="chips" role="group" aria-label="Next visit">{NEXTS.map(([v, l]) => <button type="button" key={v} className={'chip' + (d.nextIn === v ? ' on' : '')} aria-pressed={d.nextIn === v} onClick={() => set({ nextIn: v })}>{l}</button>)}</div>
         {d.nextIn && <input value={nextReason} aria-label="Reason for next visit" placeholder="Reason, e.g. Review" style={{ marginBottom: 8 }} onChange={(e) => set({ nextReason: e.target.value, reasonTouched: true })} />}
         <div className="lbl" style={{ marginTop: 12 }}>This treatment plan is</div><Segmented label="This treatment plan is" value={closeIt ? 'done' : 'open'} options={[['open', 'Ongoing'], ['done', 'Completed']]} onChange={(v) => set({ close: v === 'done' })} />

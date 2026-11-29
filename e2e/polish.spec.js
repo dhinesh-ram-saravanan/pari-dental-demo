@@ -139,6 +139,6 @@ test('print layouts: record is two A4 sheets, register is one landscape page, re
 
   await fresh(page, '/#/reports', 'doctor');
   await page.getByRole('button', { name: 'Print', exact: true }).click();
-  await expect(page.locator('#print .rdoc')).toContainText('Dr. Narasimman');
+  await expect(page.locator('#print .rdoc')).toContainText('Dr.M.Narasimman MDS');
   expect(await pages('report')).toBe(1);
 });

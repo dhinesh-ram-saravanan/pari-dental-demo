@@ -1,9 +1,13 @@
 import { ageOf } from './age.js';
 
 // Drafts the dental treatment report letter from the patient's record.
-export function repDefaults(db, p) {
+// Visits a report can cover, newest first.
+export const reportVisits = (db, pid) => db.visits.filter((v) => v.pid === pid && v.services.length && v.stage !== 'checkout').sort((a, b) => b.date.localeCompare(a.date));
+
+// `visitIds`: the visits the doctor picked; without any, the latest treatment plan is used.
+export function repDefaults(db, p, visitIds) {
   const vs = db.visits.filter((v) => v.pid === p.id && v.services.length).sort((a, b) => a.date.localeCompare(b.date));
-  const lastCase = vs.length ? vs[vs.length - 1].caseId : null, use = vs.filter((v) => v.caseId === lastCase);
+  const lastCase = vs.length ? vs[vs.length - 1].caseId : null, use = visitIds?.length ? vs.filter((v) => visitIds.includes(v.id)) : vs.filter((v) => v.caseId === lastCase);
   const lines = [];
   use.forEach((v) => v.services.forEach((s) => {
     if (!s.price) return;

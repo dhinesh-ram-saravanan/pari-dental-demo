@@ -137,7 +137,8 @@ export function seed() {
   I('Chlorhexidine mouthwash 0.2%', 'Medicines', 'bottle', 5, [[12, 300, 960, 15]]);
   invLog.push({ id: uid(), date: d(-1), itemId: inventory[0].id, type: 'out', qty: 4, note: 'Used in treatment' });
   const approvals = [{ id: uid(), svcId: sv('Scaling & polishing').id, name: 'Scaling & polishing', old: 1200, price: 1500, pid: 'p9', date: d(-1), status: 'pending' }];
-  const clinic = { name: 'Pari Dental Hospital', addr: 'No. 10, Municipal Building, Kamarajapuram, Chennai - 600 073', phone: '86 87 88 89 34', email: 'drnarasimman@hotmail.com', sig: null, pin: '1234', rx: RX,
+  const clinic = { name: 'Pari Dental Hospital', addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', email: 'drnarasimman@hotmail.com',
+    tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm', sig: null, pin: '1234', rx: RX,
     template: 'Hello {name}, this is a reminder from {clinic} for your dental visit ({reason}) on {date}. Please call {phone} to confirm. Thank you.' };
   // lab work in progress: crowns measured at an earlier visit, in different stages
   const labOrders = [];

@@ -17,6 +17,7 @@ const LAB = ['PFM crown', 'Zirconia crown', 'Removable partial denture', 'Comple
 function upgrade(s) {
   if (!s.labOrders) { s.labOrders = []; s.services.forEach((x) => { if (LAB.includes(x.name)) x.lab = true; }); }
   s.clinic.pin ??= '1234';
+  if (!s.clinic.tagline) Object.assign(s.clinic, { addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm' });
   return s;
 }
 const read = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.patients && s.queue ? upgrade(s) : null; } catch { return null; } };
@@ -49,7 +50,14 @@ export function resetDb() { db = seed(); save(); emit(); }
 export function useDb() { useSyncExternalStore(subscribe, () => ver); return db; }
 
 // Per-tab UI state (role, open sheets, the doctor's unsaved consultation).
-const ROLE = 'pariDental.role';
+const ROLE = 'pariDental.role', THEME = 'pariDental.theme';
+// Colour theme is a per-browser choice: 'linen' (default) or 'pari' (the logo's navy and teal).
+const applyTheme = (t) => { if (t === 'pari') document.documentElement.dataset.brand = 'pari'; else delete document.documentElement.dataset.brand; };
+let theme = 'linen';
+try { theme = localStorage.getItem(THEME) === 'pari' ? 'pari' : 'linen'; } catch { /* storage blocked: default theme */ }
+applyTheme(theme);
+export const getTheme = () => theme;
+export function setTheme(t) { theme = t; applyTheme(t); try { localStorage.setItem(THEME, t); } catch { /* not remembered */ } emit(); }
 const fromHash = /^#\/(doctor|overview|clinic)/.test(location.hash) ? 'doctor' : 'reception';
 // The doctor's unsaved consultation and reception's checkout drafts survive a reload of the tab.
 const DRAFTS = 'pariDental.drafts';

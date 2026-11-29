@@ -7,6 +7,7 @@ import { P, waLink, dueMsg } from '../data/selectors.js';
 import { addToQueue, payDue, deletePayment } from '../data/actions.js';
 import { bal } from '../logic/balance.js';
 import { inr } from '../logic/format.js';
+import { PAY_MODES } from '../data/constants.js';
 
 export default function PatientRecord({ id }) {
   const db = useDb(), rec = useUi().role === 'reception', p = P(db, id);
@@ -32,7 +33,7 @@ export default function PatientRecord({ id }) {
         {rec && b > 0 && (
           <div className="row-actions" style={{ marginTop: 8 }}>
             <input type="number" min="1" placeholder="₹ amount" aria-label="Amount to collect" style={{ width: 120 }} step="1" inputMode="numeric" value={amount} onChange={(e) => setAmt(e.target.value)} />
-            <select aria-label="Payment mode" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value)}><option>Cash</option><option>UPI</option><option>Card</option></select>
+            <select aria-label="Payment mode" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
             <button type="button" className="btn sm primary" onClick={() => { if (run((d) => payDue(d, p.id, amount, mode)).ok) setAmt(null); }}>Collect</button>
             {p.mobile && <a className="btn sm wa" target="_blank" rel="noopener noreferrer" href={waLink(p, dueMsg(db, p))}>Remind</a>}
           </div>

@@ -9,6 +9,7 @@ export const ROLES = ['Doctor', 'Junior doctor', 'Assistant', 'Front of house'];
 export const TITLES = ['Mr.', 'Mrs.', 'Ms.', 'Master', 'Baby'];
 export const XCOLS = ['Reg No.', 'Date', 'Name', 'Treatment', 'Mobile Number', 'Address', 'Age', 'Sex', 'DOB'];
 export const DOCTOR = 'Dr. Narasimman';
+export const PAY_MODES = ['Cash', 'UPI', 'Card', 'Account transfer'];
 export const COMPLAINTS = ['Tooth pain', 'Sensitivity', 'Bleeding gums', 'Broken tooth', 'Cleaning', 'Missing teeth', 'Wisdom tooth pain', 'Braces / crooked teeth', 'Check-up'];
 export const RELATIONS = ['Husband', 'Wife', 'Mother', 'Father', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend'];
 // Quick picks that must not be given with a known allergy: [what the allergy note mentions, which medicines]

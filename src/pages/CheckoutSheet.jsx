@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { RxPrint } from '../components/Prints.jsx';
-import { useDb, useUi, setUi, run, update, toast } from '../data/store.js';
+import { useDb, getDb, useUi, setUi, run, update, toast } from '../data/store.js';
 import { P, svByName, treaters, caseLine, waLink, remind, SLOT_TAKEN } from '../data/selectors.js';
 import { checkout, firstFree } from '../data/actions.js';
 import { balBefore } from '../logic/balance.js';
 import { today, inr, sum, uid } from '../logic/format.js';
-import { NEXTS, SLOTS } from '../data/constants.js';
+import { NEXTS, SLOTS, PAY_MODES } from '../data/constants.js';
+import { ReceiptPrint } from '../components/Prints.jsx';
 
 // Reception's checkout, as a sheet over the front desk. Draft lives in ui.co.
 export default function CheckoutSheet() {
@@ -21,7 +22,10 @@ export default function CheckoutSheet() {
   const save = () => {
     const over = (+co.paid || 0) - due;
     if (over > 0 && !window.confirm(`${inr(+co.paid)} is ${inr(over)} more than the total due. Keep ${inr(over)} as an advance?`)) return;
-    if (run((d) => checkout(d, co)).ok) { const rest = { ...ui.coDrafts }; delete rest[co.qid]; setUi({ co: null, coDrafts: rest }); }
+    if (!run((d) => checkout(d, co)).ok) return;
+    const rest = { ...ui.coDrafts }, now = getDb(); delete rest[co.qid];
+    // the receipt for this visit prints straight away
+    setUi({ co: null, coDrafts: rest, print: <ReceiptPrint db={now} visit={now.visits.find((y) => y.id === v.id)} /> });
   };
   const charge = sum(co.lines, (l) => l.price), prev = balBefore(db, p.id, v.id), due = prev + charge, paid = +co.paid || 0, nb = due - paid;
   const chip = (on, label, onClick) => <button key={label} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={onClick}>{label}</button>;
@@ -43,7 +47,7 @@ export default function CheckoutSheet() {
       <div className="amt">₹<input type="number" min="0" step="1" inputMode="numeric" data-autofocus value={co.paid} aria-label="Amount received" onChange={(e) => set({ paid: e.target.value })} /></div>
       <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Payment">
         {chip(co.paid !== '' && paid === due, 'Full', () => set({ paid: String(due) }))}{chip(co.paid === '0', 'Nothing today', () => set({ paid: '0' }))}
-        {['Cash', 'UPI', 'Card'].map((m) => chip(co.mode === m, m, () => set({ mode: m })))}
+        {PAY_MODES.map((m) => chip(co.mode === m, m, () => set({ mode: m })))}
       </div>
       <div className={'bal' + (nb <= 0 ? ' zero' : '')}><span>{nb < 0 ? 'Advance' : 'Balance carried forward'}</span><b data-testid="carried">{inr(Math.abs(nb))}</b></div>
       <div className="sec">Handled by</div>
@@ -64,7 +68,7 @@ export default function CheckoutSheet() {
       )}
       {v.rx && <><div className="sec">Prescription</div><div className="row-actions"><div className="rx" style={{ flex: 1 }}>{v.rx}</div><button type="button" className="btn sm" onClick={() => setUi({ print: <RxPrint db={db} visit={v} /> })}>Print</button></div></>}
       <div className="sec">Next visit {v.suggest && <span style={{ textTransform: 'none', fontWeight: 500 }}>· doctor suggests {v.nextReason || 'review'} in {NEXTS.find((n) => n[0] === v.suggest)?.[1]}</span>}</div>
-      {co.lines.some((l) => l.step === 'Measurement taken') && <p className="labnote">Lab work has gone to the supplier. It is listed under Lab work; call the patient for fitting when it arrives.</p>}
+      {co.lines.some((l) => l.step === 'Measurement taken') && <p className="labnote">Lab work: book the fitting now. The date allows the lab 5 working days (Monday to Friday); change it if needed. If it arrives sooner, the patient shows on the call list to be offered an earlier slot.</p>}
       <div className="chips">{[['book', 'Book now'], ['remind', 'Remind later'], ['none', 'Not needed']].map(([k, l]) => chip(co.nextMode === k, l, () => set({ nextMode: k })))}</div>
       {co.nextMode !== 'none' && (
         <div className="fgrid3">

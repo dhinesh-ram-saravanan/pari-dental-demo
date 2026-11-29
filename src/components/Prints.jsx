@@ -75,17 +75,34 @@ export function ReceiptPrint({ db, visit }) {
   );
 }
 
+// The clinic's stationery, redrawn for print: letterhead across the top, working-hours bar along the bottom.
+function LetterTop({ db, rx }) {
+  const c = db.clinic;
+  return (
+    <header className={'ltop' + (rx ? ' pad' : '')}>
+      <div className="lname">{c.name.toUpperCase()}</div>
+      <div className="ltag">{c.tagline}</div>
+      <div className="laddr">{c.addr}{rx ? <> ✉ {c.email}</> : <><br />Clinic: <b>{c.phone}</b>, Mobile: <b>{c.mobile}</b> ✉ {c.email}</>}</div>
+      {rx && <div className="ldoc"><div><b>{c.doctorLine}</b><br />{c.speciality}</div><div>Clinic : <b>{c.phone}</b><br />Mobile: <b>{c.mobile}</b></div></div>}
+    </header>
+  );
+}
+const LetterFoot = ({ db, rx }) => <footer className={'lfoot' + (rx ? ' pad' : '')}><b>Working Hours (Monday-Saturday)</b><br />{db.clinic.hours}</footer>;
+
+// Prescription, on the clinic's prescription pad layout (A5).
 export function RxPrint({ db, visit }) {
   const p = P(db, visit.pid);
   return (
-    <div className="pg">
-      <h1>PARI DENTAL HOSPITAL</h1>
-      <div className="addr">{db.clinic.addr}<br />Mobile: {db.clinic.phone}</div>
-      <div className="pr"><div style={{ flex: 1 }}><span>Name</span> {p.title} {p.name}</div><div><span>Reg. No.</span> {p.reg}</div><div><span>Date</span> {fmtS(visit.date)}</div></div>
-      <div className="pr"><div style={{ flex: 1 }}><span>Age / Sex</span> {ageOf(p) ?? ''} / {p.sex}</div>{p.allergy && <div style={{ flex: 2 }}><span>Allergic to</span> <b>{p.allergy}</b></div>}</div>
-      <p style={{ fontSize: '20pt', color: GREEN, margin: '6mm 0 2mm' }}>℞</p>
-      <p style={{ whiteSpace: 'pre-line', fontSize: '12pt' }}>{visit.rx}</p>
-      <p style={{ marginTop: '30mm', textAlign: 'right' }}>{DOCTOR}</p>
+    <div className="lpage rxpage">
+      <LetterTop db={db} rx />
+      <div className="lbody">
+        <div className="rxwho"><span><b>Patient Name:</b> {p.title} {p.name} <span className="rxsub">({ageOf(p) ?? '–'} / {p.sex} · Reg. {p.reg})</span></span><span><b>Date:</b> {fmtS(visit.date)}</span></div>
+        {p.allergy && <p className="rxallergy">Allergic to: <b>{p.allergy}</b></p>}
+        <div className="rxsym">℞</div>
+        <p className="rxtext">{visit.rx}</p>
+        <p className="rxsign">{db.clinic.sig && <><img src={db.clinic.sig} alt="Signature" /><br /></>}{db.clinic.doctorLine}</p>
+      </div>
+      <LetterFoot db={db} rx />
     </div>
   );
 }
@@ -95,8 +112,9 @@ export function ReportDoc({ db, r }) {
   const p = P(db, r.pid), tot = sum(r.lines, (l) => l.amount);
   const rs = (n) => '- Rs ' + Number(n || 0).toLocaleString('en-IN');
   return (
-    <div className="rdoc">
-      {r.letterhead && <div className="lhead"><b>{db.clinic.name.toUpperCase()}</b><br />{db.clinic.addr}<br />Mobile: {db.clinic.phone} · e-mail: {db.clinic.email}</div>}
+    <div className={'rdoc' + (r.letterhead ? ' lpage' : '')}>
+      {r.letterhead && <LetterTop db={db} />}
+      <div className="lbody">
       <div className="rd-date">{longDate(r.date)}</div>
       <h2>DENTAL TREATMENT REPORT</h2>
       <p className="c">To whomsoever it may concern</p><p className="c">(Reg.no: {p.reg})</p>
@@ -110,7 +128,9 @@ export function ReportDoc({ db, r }) {
           </tbody></table>
         </>
       )}
-      <div className="sign">{r.sig ? <img src={r.sig} alt="Signature" /> : <div style={{ height: 60 }} />}{DOCTOR}<br />For {db.clinic.name}</div>
+      <div className="sign">{r.sig ? <img src={r.sig} alt="Signature" /> : <div style={{ height: 60 }} />}{db.clinic.doctorLine || DOCTOR}<br />For {db.clinic.name}</div>
+      </div>
+      {r.letterhead && <LetterFoot db={db} />}
     </div>
   );
 }
@@ -118,7 +138,7 @@ export function ReportDoc({ db, r }) {
 export function RegisterPrint({ rows, from, to }) {
   return (
     <div className="rpage wide" style={{ padding: '8mm' }}>
-      <h2 style={{ font: '700 14pt Arial', margin: '0 0 4mm' }}>Pari Dental Hospital · Patient treatment register · {fmtD(from)} to {fmtD(to)}</h2>
+      <h2 style={{ font: '700 14pt Arial', margin: '0 0 4mm' }}>Pari Dental Hospital · Patient register · {fmtD(from)} to {fmtD(to)}</h2>
       <table className="pt" style={{ fontSize: '8.5pt' }}>
         <thead><tr>{['Date', 'ID No.', 'Patient name', 'Age', 'Sex', 'Category', 'Treatment procedure', 'Appointment', 'In', 'Out', 'Duration', 'Remarks', 'Payment', 'Balance', 'Consulted by', 'Mobile no.'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>

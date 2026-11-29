@@ -139,7 +139,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
 
     // The treatment register filled itself in.
     await page.getByRole('button', { name: 'Patients' }).click();
-    await page.getByRole('link', { name: 'Treatment register' }).click();
+    await page.getByRole('link', { name: 'Patient register' }).click();
     const reg = page.locator('table.reg tr', { hasText: 'Lakshmi Ramesh' });
     await expect(reg).toContainText('Composite filling 25');
     await expect(reg).toContainText('₹500');
@@ -307,7 +307,7 @@ test('9 · Two tabs: reception and doctor stay in sync', async ({ context, page:
 
 test('Reports: letter fills from the record, edits show in the A4 preview', async ({ page }) => {
   await fresh(page, '/#/reports/new', 'doctor');
-  await page.getByLabel('Patient').selectOption({ label: 'Mohammed Irfan · 6016' });
+  await page.getByRole('combobox', { name: 'Patient' }).selectOption({ label: 'Mohammed Irfan · 6016' });
   const preview = page.getByTestId('report-preview');
   await expect(preview).toContainText('DENTAL TREATMENT REPORT');
   await expect(preview).toContainText('Mr. Mohammed Irfan');

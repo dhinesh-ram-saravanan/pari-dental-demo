@@ -1,6 +1,6 @@
 import { Component, useEffect } from 'react';
 import Icon from './components/icons.jsx';
-import { useDb, useUi, setUi, go, useRoute, resetDb } from './data/store.js';
+import { useDb, useUi, setUi, go, useRoute, resetDb, getTheme, setTheme } from './data/store.js';
 import { navCounts } from './data/selectors.js';
 import FrontDesk from './pages/FrontDesk.jsx';
 import Calendar from './pages/Calendar.jsx';
@@ -21,7 +21,7 @@ import QrModal from './pages/QrModal.jsx';
 import BookModal from './pages/BookModal.jsx';
 import CheckoutSheet from './pages/CheckoutSheet.jsx';
 
-const LABELS = { '/front-desk': 'Front desk', '/calendar': 'Calendar', '/doctor': 'Today', '/overview': 'Overview', '/patients/treatment': 'Treatment register', '/patients/info': 'Patient information', '/inventory': 'Inventory', '/lab': 'Lab work', '/reports': 'Reports', '/team': 'Team', '/clinic': 'Clinic' };
+const LABELS = { '/front-desk': 'Front desk', '/calendar': 'Calendar', '/doctor': 'Today', '/overview': 'Overview', '/patients/treatment': 'Patient register', '/patients/info': 'Patient information', '/inventory': 'Inventory', '/lab': 'Lab work', '/reports': 'Reports', '/team': 'Team', '/clinic': 'Clinic' };
 const NAV = {
   reception: ['/front-desk', '/calendar', '/lab', '#Patients', '/patients/treatment', '/patients/info', '#Clinic', '/inventory', '/reports', '/team'],
   doctor: ['/doctor', '/overview', '#Patients', '/patients/treatment', '/patients/info', '#Clinic', '/lab', '/reports', '/inventory', '/clinic'],
@@ -81,6 +81,9 @@ function Sidebar({ route }) {
         <div className="lbl">Using the system as</div>
         <div className="role-sw" role="group" aria-label="Role">
           {[['reception', 'Reception'], ['doctor', 'Doctor']].map(([r, l]) => <button key={r} type="button" className={ui.role === r ? 'on' : ''} aria-pressed={ui.role === r} onClick={() => { setUi({ role: r, co: null, book: null }); go(HOME[r]); }}>{l}</button>)}
+        </div>
+        <div className="themesw" role="group" aria-label="Colour theme">
+          {[['linen', 'Linen'], ['pari', 'Pari blue']].map(([t, l]) => <button key={t} type="button" className={getTheme() === t ? 'on' : ''} aria-pressed={getTheme() === t} onClick={() => setTheme(t)}>{l}</button>)}
         </div>
         <p className="sm muted" style={{ margin: '10px 0 0' }}>{new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
       </div>
