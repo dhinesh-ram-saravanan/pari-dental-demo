@@ -26,7 +26,8 @@ function newDraft(db, cur) {
   return { qid: cur.id, pid: cur.pid, teeth: [], caseId: oc[0]?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13, recs: [nx ? recFromItem(db, nx, cur.pid) : blankRec()] };
 }
 
-function Peek({ db, pid, onClose }) {
+// The patient card as a sheet: form, record sheet, open plan, chart. Also used by the front-desk search.
+export function Peek({ db, pid, onClose }) {
   const p = P(db, pid);
   if (!p) return null; // removed on another screen
   return (
