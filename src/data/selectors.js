@@ -4,7 +4,7 @@ import { ageOf } from '../logic/age.js';
 import { bal, balOn, owing, totalDues } from '../logic/balance.js';
 import { callsDue } from '../logic/followups.js';
 import { invAlerts, invStatus } from '../logic/inventory.js';
-import { labToCall, labOverdue, labText } from '../logic/lab.js';
+import { labToCall, labOverdue, labToSend, labNotCollected, labText } from '../logic/lab.js';
 import { DOCTOR } from './constants.js';
 
 export const P = (db, id) => db.patients.find((p) => p.id === id);
@@ -104,6 +104,11 @@ export function frontNotices(db) {
   if (tm.length) N.push({ k: 'tmr:' + t, tone: 'info', text: `${tm.length} booked for tomorrow. Send WhatsApp reminders.`, act: { label: 'See bookings', do: 'tomorrow' } });
   const ready = labToCall(db);
   if (ready.length) N.push({ k: 'labin:' + ready.map((o) => o.id).join(','), tone: 'pay', text: `Lab work arrived, call for fitting: ${ready.map((o) => `${P(db, o.pid).name} (${labText(o)})`).join(', ')}`, act: { label: 'Call list', do: 'go', arg: '/calendar' } });
+  const who = (o) => `${labText(o)} for ${P(db, o.pid).name}`;
+  const toSend = labToSend(db);
+  if (toSend.length) N.push({ k: 'labsend:' + toSend.map((o) => o.id).join(','), tone: 'warn', text: `Call the lab to collect: ${toSend.map(who).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
+  const stuck = labNotCollected(db);
+  if (stuck.length) N.push({ k: 'labstuck:' + stuck.map((o) => o.id).join(','), tone: 'warn', text: `The lab was told but has not collected: ${stuck.map(who).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
   const overdue = labOverdue(db);
   if (overdue.length) N.push({ k: 'lablate:' + overdue.map((o) => o.id).join(','), tone: 'warn', text: `Lab work overdue from the supplier: ${overdue.map((o) => `${labText(o)} for ${P(db, o.pid).name}`).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
   const inv = invAlerts(db);
@@ -133,5 +138,5 @@ export const navCounts = (db) => ({
   '/doctor': tq(db).filter((x) => x.status === 'waiting').length,
   '/clinic': pendingAppr(db).length,
   '/inventory': invAlerts(db).length,
-  '/lab': labToCall(db).length + labOverdue(db).length,
+  '/lab': labToSend(db).length + labNotCollected(db).length + labOverdue(db).length + labToCall(db).length,
 });

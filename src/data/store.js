@@ -17,6 +17,8 @@ const LAB = ['PFM crown', 'Zirconia crown', 'Removable partial denture', 'Comple
 function upgrade(s) {
   if (!s.labOrders) { s.labOrders = []; s.services.forEach((x) => { if (LAB.includes(x.name)) x.lab = true; }); }
   s.clinic.pin ??= '1234';
+  // lab items saved before each step was tracked: "waiting" meant the lab already had it
+  s.labOrders.forEach((o) => { if (o.status === 'waiting') Object.assign(o, { status: 'picked', calledLabOn: o.measuredOn, pickedOn: o.measuredOn }); });
   if (!s.clinic.tagline) Object.assign(s.clinic, { addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm' });
   return s;
 }

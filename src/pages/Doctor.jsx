@@ -101,7 +101,7 @@ function Consult({ db, cur, d }) {
         <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
         <button type="button" className="btn ghost" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button></Head>
       <FormCard p={p} />
-      {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the supplier (${fmtD(o.arrivedOn)}). Ready to fit.` : `is with the supplier${o.lab ? ', ' + o.lab : ''}, measured ${fmtD(o.measuredOn)}${o.expected ? ', expected ' + fmtD(o.expected) : ''}.`}</p>)}
+      {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the lab (${fmtD(o.arrivedOn)}). Ready to fit.` : o.status === 'picked' ? `is with the lab${o.lab ? ', ' + o.lab : ''}${o.expected ? ', due back ' + fmtD(o.expected) : ''}.` : `was measured on ${fmtD(o.measuredOn)} and has not been collected by the lab yet.`}</p>)}
       <div className="panel">
         <div className="ph"><h2>Examination</h2>
           {cs.length > 0 && <select style={{ width: 'auto' }} aria-label="Treatment plan" value={d.caseId} onChange={(e) => set({ caseId: e.target.value, close: null, reasonTouched: false, recs: d.recs.map((r) => ({ ...r, planItemId: null })) })}>{cs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}<option value="new">+ New plan</option></select>}

@@ -1,5 +1,5 @@
 import { today, addDays } from './format.js';
-import { labToCall, labText, fittingBooked } from './lab.js';
+import { labToCall, labText, fittingBooked, atLab } from './lab.js';
 
 // A visit carries its follow-up: fu = pending (to call) → contacted (called) → booked / done (closed).
 export const openFU = (db) => db.visits.filter((v) => v.nextVisit && v.fu && v.fu !== 'done');
@@ -31,8 +31,8 @@ export function callEntries(db) {
   db.appointments.filter((a) => a.status === 'booked' && a.date < t).sort((a, b) => b.date.localeCompare(a.date))
     .forEach((a) => add({ key: 'missed:' + a.id, kind: 'missed', id: a.id, pid: a.pid, reason: `Did not come on ${a.date.slice(8)}/${a.date.slice(5, 7)}${a.reason ? ' · ' + a.reason : ''}`, book: a.reason, due: a.date, calledOn: a.calledOn || '' }));
   // no point ringing someone whose crown is still with the supplier: they are called when it arrives
-  const atLab = new Set(db.labOrders.filter((o) => o.status === 'waiting').map((o) => o.pid));
-  waitingForCall(db).filter((v) => v.nextVisit <= addDays(t, 7) && !atLab.has(v.pid)).sort((a, b) => a.nextVisit.localeCompare(b.nextVisit))
+  const withLab = new Set(db.labOrders.filter(atLab).map((o) => o.pid));
+  waitingForCall(db).filter((v) => v.nextVisit <= addDays(t, 7) && !withLab.has(v.pid)).sort((a, b) => a.nextVisit.localeCompare(b.nextVisit))
     .forEach((v) => add({ key: 'fu:' + v.id, kind: 'fu', id: v.id, pid: v.pid, reason: v.nextReason || 'Check-up', book: v.nextReason, due: v.nextVisit, calledOn: v.fu === 'contacted' ? v.calledOn || t : '' }));
   const first = { lab: 0, missed: 1, fu: 2 };
   return {

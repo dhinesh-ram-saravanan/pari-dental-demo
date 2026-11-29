@@ -13,7 +13,7 @@ import { invStatus, invQty, useStock as takeStock, stockIn } from '../src/logic/
 import { kpiNumbers, kpis } from '../src/logic/kpi.js';
 import { addToQueue, bookAppt, submitBooking, sendIn, handOver, coInit, checkout, payDue, decideApproval, cancelBooking, removeFromQueue, backToWaiting, firstFree } from '../src/data/actions.js';
 import { curQ, tq, nextWaiting, registerRows, findPatients, frontNotices } from '../src/data/selectors.js';
-import { labFor, labToCall, labOverdue, markArrived, setLabDetails, cancelLab, labItemErrors, addLabItem, labDue } from '../src/logic/lab.js';
+import { labFor, labToCall, labOverdue, markArrived, setLabDetails, cancelLab, labItemErrors, addLabItem, labDue, advanceLab, backLab, labToSend, labNotCollected, labTrail, atLab } from '../src/logic/lab.js';
 import { repDefaults, reportVisits } from '../src/logic/report.js';
 import { packForm, unpackForm } from '../src/logic/handoff.js';
 import { takeBack, reopenCheckout, deletePayment } from '../src/data/actions.js';
@@ -337,24 +337,52 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
   const seePatient = (recs, extra = {}) => { const cur = curQ(db); const r = handOver(db, { pid: cur.pid, caseId: 'new', recs, close: false, ...extra }); return { cur, r }; };
   const rec = (when, price = '4000') => ({ svcId: crown().id, name: 'PFM crown', teeth: '36', price, when });
   it('the sample clinic has lab work in each stage, and reception is told', () => {
-    expect(db.labOrders.map((o) => o.status).sort()).toEqual(['arrived', 'waiting', 'waiting']);
+    expect(db.labOrders.map((o) => o.status).sort()).toEqual(['arrived', 'new', 'picked']);
+    expect(labToSend(db)).toHaveLength(1);
     expect(labOverdue(db)).toHaveLength(1);
     expect(labToCall(db)).toHaveLength(1);
     const texts = frontNotices(db).map((n) => n.text).join(' | ');
     expect(texts).toMatch(/Lab work arrived, call for fitting/);
     expect(texts).toMatch(/Lab work overdue from the supplier/);
+    expect(texts).toMatch(/Call the lab to collect: PFM crown/);
     expect(crown().lab).toBe(true);
   });
   it('recording "measurement taken" creates the lab item and keeps the plan open', () => {
     const { cur } = seePatient([rec('measure')]);
     const o = labFor(db, cur.pid).at(-1), v = db.visits.at(-1), c = db.cases.at(-1);
-    expect(o).toMatchObject({ status: 'waiting', name: 'PFM crown', teeth: ['36'], measuredOn: t });
+    expect(o).toMatchObject({ status: 'new', name: 'PFM crown', teeth: ['36'], measuredOn: t, calledLabOn: '', pickedOn: '' });
     expect(o.expected > t).toBe(true);
     expect(v.services[0]).toMatchObject({ step: 'Measurement taken', price: 4000 });
     expect(c.status).toBe('open');
     expect(c.items[0].done).toBe(false);
     expect(db.charts[cur.pid]?.['36']).toBeUndefined(); // no crown on the chart until it is fitted
     expect(priceApprovals(db, [{ ...v.services[0], price: 1000 }], cur.pid, t)).toEqual([]); // split prices are not "changed prices"
+  });
+  it('every step is tracked: lab told → picked up → received back, with dates, and each can be undone', () => {
+    const { cur } = seePatient([rec('measure')]);
+    const o = labFor(db, cur.pid).at(-1), trail = () => labTrail(db, o).filter((s) => s[2]).map((s) => s[0]);
+    expect(trail()).toEqual(['Measured']);
+    expect(labToSend(db).includes(o)).toBe(true); // reception has to call the lab
+    expect(advanceLab(db, o.id).msg).toMatch(/Lab told/);
+    expect(o).toMatchObject({ status: 'called', calledLabOn: t });
+    expect(labToSend(db).includes(o)).toBe(false);
+    expect(labNotCollected(db).includes(o)).toBe(false); // told today: give them the day
+    o.calledLabOn = addDays(t, -1);
+    expect(labNotCollected(db).includes(o)).toBe(true);
+    expect(frontNotices(db).map((n) => n.text).join('|')).toMatch(/told but has not collected: PFM crown 36/);
+    advanceLab(db, o.id);
+    expect(o).toMatchObject({ status: 'picked', pickedOn: t, expected: labDue(t) }); // 5 lab days from the pickup
+    expect(trail()).toEqual(['Measured', 'Lab told', 'Picked up']);
+    advanceLab(db, o.id);
+    expect(o).toMatchObject({ status: 'arrived', arrivedOn: t, calledOn: '' });
+    expect(advanceLab(db, o.id).ok).toBe(false); // the next step is the doctor's fitting
+    expect(backLab(db, o.id).ok).toBe(true);
+    expect(o).toMatchObject({ status: 'picked', arrivedOn: '' });
+    backLab(db, o.id); backLab(db, o.id);
+    expect(o).toMatchObject({ status: 'new', calledLabOn: '', pickedOn: '' });
+    expect(backLab(db, o.id).ok).toBe(false);
+    markArrived(db, o.id); // came back before anyone pressed the earlier buttons
+    expect(o).toMatchObject({ status: 'arrived', calledLabOn: t, pickedOn: t });
   });
   it('supplier details are saved, the charge is booked once as a Lab expense, arrival is recorded', () => {
     const { cur } = seePatient([rec('measure')]);
@@ -429,7 +457,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(labItemErrors(db, { ...ok, expected: addDays(t, -5) }).expected).toBeTruthy();
     const visits = db.visits.length, due = bal(db, 'p5'), r = addLabItem(db, ok);
     expect(r.ok).toBe(true);
-    expect(labFor(db, 'p5').at(-1)).toMatchObject({ status: 'waiting', name: 'PFM crown', teeth: ['46'], byHand: true });
+    expect(labFor(db, 'p5').at(-1)).toMatchObject({ status: 'picked', name: 'PFM crown', teeth: ['46'], byHand: true });
     expect([db.visits.length, bal(db, 'p5')]).toEqual([visits, due]); // nothing is charged
     expect(addLabItem(db, ok).ok).toBe(false); // not twice
     markArrived(db, r.id);
@@ -454,9 +482,9 @@ describe('call and confirm: one list of everyone reception must ring', () => {
     expect(navCounts(db)['/calendar']).toBe(callsDue(db).length);
     expect(frontNotices(db).find((n) => n.k.startsWith('fu:')).text).toMatch(/1 lab work arrived/);
     expect(new Set(toCall.map((e) => e.pid)).size).toBe(toCall.length); // one line per patient
-    const atLab = db.labOrders.filter((o) => o.status === 'waiting').map((o) => o.pid);
-    expect(toCall.some((e) => atLab.includes(e.pid))).toBe(false); // not rung while the supplier still has it
-    markArrived(db, db.labOrders.find((o) => o.status === 'waiting').id);
+    const out = db.labOrders.filter(atLab).map((o) => o.pid);
+    expect(toCall.some((e) => out.includes(e.pid))).toBe(false); // not rung while the supplier still has it
+    markArrived(db, db.labOrders.find(atLab).id);
     expect(callEntries(db).toCall.filter((e) => e.kind === 'lab')).toHaveLength(2); // rung as soon as it arrives
   });
   it('called → booked → cancelled walks the lab item through both lists and back', () => {

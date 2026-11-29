@@ -41,7 +41,7 @@ test('lab work arrives → reception is notified → call and confirm → fittin
   await expect(called).not.toContainText('Ashok Rajan');
   await expect(toCall).not.toContainText('Ashok Rajan');
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Ashok Rajan' })).toContainText('Fitting');
+  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Ashok Rajan' })).toContainText('Fitting booked');
   await page.getByRole('link', { name: /^Front desk/ }).click();
   await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: /Show all/ }).click();
   await expect(page.locator('.notices li', { hasText: 'Lab work arrived' })).toHaveCount(0);
@@ -106,7 +106,7 @@ test('what one desk does shows up everywhere it matters', async ({ page }) => {
   const dueRows = await page.getByTestId('to-call').locator('li').evaluateAll((ls) => ls.filter((l) => /Lab|Missed|Overdue|Today/.test(l.querySelector('.tm').textContent)).length);
   await expect(badge(page, 'Calendar')).toHaveText(String(dueRows));
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await expect(badge(page, 'Lab work')).toHaveText('2'); // 1 arrived to call + 1 overdue from the supplier
+  await expect(badge(page, 'Lab work')).toHaveText('3'); // 1 to send to the lab + 1 overdue + 1 back and not yet told
   await page.getByRole('link', { name: /^Inventory/ }).click();
   await expect(page.locator('table.tbl tbody .pill').first()).toBeVisible();
   const alerts = await page.locator('table.tbl tbody .pill').count();

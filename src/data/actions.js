@@ -2,7 +2,7 @@
 import { today, nowT, fmtD, addDays, sum, uid, inr } from '../logic/format.js';
 import { bal, priceApprovals } from '../logic/balance.js';
 import { markBooked } from '../logic/followups.js';
-import { createLabOrder, labDue, labText } from '../logic/lab.js';
+import { createLabOrder, labDue, labText, atLab } from '../logic/lab.js';
 import { emptyP, allocReg, validateBooking } from '../logic/validation.js';
 import { P, SV, svByName, tq, curQ, SLOT_TAKEN } from './selectors.js';
 import { DOCTOR, SLOTS } from './constants.js';
@@ -110,7 +110,7 @@ export function handOver(db, d) {
     Object.assign(it, { done: true, doneDate: today() });
     if (s.marks) teeth.forEach((n) => { ch[n] = s.marks; });
     if (r.when === 'fit') {
-      const o = db.labOrders.filter((x) => x.pid === d.pid && x.svcId === s.id && (x.status === 'arrived' || x.status === 'waiting')).sort((a, b) => (a.status === 'arrived' ? -1 : 1) - (b.status === 'arrived' ? -1 : 1))[0];
+      const o = db.labOrders.filter((x) => x.pid === d.pid && x.svcId === s.id && (x.status === 'arrived' || atLab(x))).sort((a, b) => (a.status === 'arrived' ? -1 : 1) - (b.status === 'arrived' ? -1 : 1))[0];
       if (o) {
         undo.fitted.push([o.id, o.status]); Object.assign(o, { status: 'fitted', fittedOn: today() });
         // fitted on an earlier day than booked: the fitting slot that was held is freed
@@ -135,7 +135,7 @@ export function handOver(db, d) {
 export function coInit(db, qid) {
   const x = db.queue.find((y) => y.id === qid), v = db.visits.find((y) => y.id === x.visitId);
   // Lab work: the fitting is booked now, allowing the lab its 5 working days (Monday to Friday).
-  const lab = db.labOrders.find((o) => o.pid === x.pid && o.status === 'waiting' && o.measuredOn === v.date && v.services.some((s) => s.step === 'Measurement taken' && s.name === o.name));
+  const lab = db.labOrders.find((o) => o.pid === x.pid && o.status === 'new' && o.measuredOn === v.date && v.services.some((s) => s.step === 'Measurement taken' && s.name === o.name));
   const date = lab ? labDue(today()) : addDays(today(), +(v.suggest || 7));
   return { qid, lines: v.services.map((s) => ({ ...s })), paid: '', mode: db.clinic.lastMode || 'UPI', handled: DOCTOR, nextMode: v.suggest || lab ? 'book' : 'none', date, time: firstFree(db, date), reason: lab ? `${labText(lab)} fitting` : v.nextReason || '' };
 }

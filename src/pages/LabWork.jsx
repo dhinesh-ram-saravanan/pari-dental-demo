@@ -4,8 +4,8 @@ import Modal from '../components/Modal.jsx';
 import { Field } from '../components/controls.jsx';
 import { useDb, setUi, run, go } from '../data/store.js';
 import { P, contactItems, findPatients } from '../data/selectors.js';
-import { labOverdue, fittingBooked, labText, setLabDetails, markArrived, backToWaitingLab, cancelLab, labItemErrors, addLabItem } from '../logic/lab.js';
-import { today, addDays, fmtD, fmtS } from '../logic/format.js';
+import { labOverdue, fittingBooked, labText, labTrail, atLab, LAB_STAGE, setLabDetails, advanceLab, backLab, markArrived, cancelLab, labItemErrors, addLabItem } from '../logic/lab.js';
+import { today, addDays, fmtS } from '../logic/format.js';
 
 const dm = (d) => fmtS(d).slice(0, 5);
 
@@ -18,7 +18,7 @@ function Details({ db, o, onClose }) {
         <Field label="Supplier (lab)"><input data-autofocus list="dl-labs" value={f.lab} placeholder="e.g. Precision Dental Lab" onChange={(e) => set('lab', e.target.value)} /></Field>
         <datalist id="dl-labs">{labs.map((x) => <option key={x} value={x} />)}</datalist>
         <div className="fgrid">
-          <Field label="Expected back on"><input type="date" value={f.expected} onChange={(e) => set('expected', e.target.value)} /></Field>
+          <Field label="Due back on"><input type="date" value={f.expected} onChange={(e) => set('expected', e.target.value)} /></Field>
           <Field label="Supplier’s charge (₹)" hint={o.expenseId ? 'Already added to expenses' : 'Optional. Added to expenses under Lab.'}><input type="number" min="0" step="1" inputMode="numeric" value={f.cost} disabled={!!o.expenseId} onChange={(e) => set('cost', e.target.value)} /></Field>
         </div>
         <button className="btn primary">Save</button>
@@ -37,7 +37,7 @@ function AddItem({ db, onClose }) {
   return (
     <Modal title="Add a lab item" onClose={onClose}>
       <form onSubmit={submit} noValidate>
-        <p className="sm muted" style={{ marginTop: 0 }}>For work already with a supplier that the doctor did not record here. Nothing is charged; billing stays with the visit.</p>
+        <p className="sm muted" style={{ marginTop: 0 }}>For work the lab already has that the doctor did not record here. It starts at “With the lab”. Nothing is charged; billing stays with the visit.</p>
         <Field label="Find patient" hint={hits ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : undefined}><input type="search" data-autofocus placeholder="Name, mobile or Reg. No." value={q} onChange={(e) => { setQ(e.target.value); const h = findPatients(db, e.target.value); if (h.length === 1) set('pid', h[0].id); }} /></Field>
         <Field label="Patient" req error={E.pid}><select value={f.pid} onChange={(e) => set('pid', e.target.value)}><option value="">Choose a patient</option>{pts.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.reg}</option>)}</select></Field>
         <div className="fgrid">
@@ -54,42 +54,54 @@ function AddItem({ db, onClose }) {
   );
 }
 
-// Work made by an outside supplier: measurement taken → waiting → arrived → fitted.
+const NEXT = { new: 'Lab told', called: 'Picked up by lab', picked: 'Received back' };
+
+// Work made by an outside lab, tracked step by step:
+// measurement taken → lab told → picked up → back at the clinic → patient told → fitted.
 export default function LabWork() {
   const db = useDb(), t = today();
   const [edit, setEdit] = useState(null), [showDone, setShowDone] = useState(false), [adding, setAdding] = useState(false);
   const late = new Set(labOverdue(db).map((o) => o.id));
-  const by = (st) => db.labOrders.filter((o) => o.status === st && P(db, o.pid));
-  const waiting = by('waiting').sort((a, b) => (a.expected || '9').localeCompare(b.expected || '9')), arrived = by('arrived'), fitted = by('fitted').sort((a, b) => b.fittedOn.localeCompare(a.fittedOn));
-  const record = (p) => ({ label: 'Patient record', onClick: () => go('/patients/' + p.id) });
+  const by = (...st) => db.labOrders.filter((o) => st.includes(o.status) && P(db, o.pid));
+  const send = by('new', 'called').sort((a, b) => a.measuredOn.localeCompare(b.measuredOn)), out = by('picked').sort((a, b) => (a.expected || '9').localeCompare(b.expected || '9'));
+  const arrived = by('arrived'), fitted = by('fitted').sort((a, b) => b.fittedOn.localeCompare(a.fittedOn));
   const row = (o) => {
-    const p = P(db, o.pid), appt = o.status === 'arrived' && fittingBooked(db, o), ready = `Hello ${p.name}, your ${o.name.toLowerCase()} has arrived at ${db.clinic.name}. Please call ${db.clinic.phone} to fix a time for fitting. Thank you.`;
+    const p = P(db, o.pid), appt = o.status !== 'fitted' && fittingBooked(db, o), told = !!o.calledOn;
+    const ready = `Hello ${p.name}, your ${o.name.toLowerCase()} has arrived at ${db.clinic.name}. ${appt ? 'Your fitting is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${appt ? '.' : ' to fix a time for fitting.'} Thank you.`;
     return (
       <li className="fd" key={o.id} data-lab={o.status}>
-        <span className={'tm' + (late.has(o.id) ? ' lt' : '')}>{o.status === 'waiting' ? (late.has(o.id) ? 'Overdue' : o.expected ? dm(o.expected) : '–') : dm(o.status === 'arrived' ? o.arrivedOn : o.fittedOn)}<small>{o.status === 'waiting' ? (late.has(o.id) ? dm(o.expected) : 'expected') : o.status === 'arrived' ? 'arrived' : 'fitted'}</small></span>
-        <span className="who2"><b>{p.name}</b> <span className="rs">{labText(o)}</span><span className="al" style={{ color: 'var(--muted)' }}>Measured {fmtD(o.measuredOn)}{o.lab ? ' · ' + o.lab : ' · supplier not noted'}{o.byHand ? ' · added at the desk' : ''}</span></span>
-        <span className="st">{appt ? `Fitting ${dm(appt.date)} ${appt.time}` : ''}</span>
+        <span className={'tm' + (late.has(o.id) ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
+        <span className="who2"><b>{p.name}</b> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}</span>
+          <span className="labtrail" aria-label="Progress">{labTrail(db, o).map(([l, d, done]) => <span key={l} className={done ? 'done' : ''}>{done ? '✓ ' : ''}{l}{d ? ' ' + dm(d) : ''}</span>)}</span>
+        </span>
+        <span className="st" />
         <span className="acts">
-          {o.status === 'waiting' && <button type="button" className="btn sm primary" onClick={() => run((d) => markArrived(d, o.id))}>Mark as arrived</button>}
-          {o.status === 'arrived' && !appt && <button type="button" className="btn sm primary" onClick={() => setUi({ book: { pid: p.id, reason: `${labText(o)} fitting`, date: t } })}>Book fitting</button>}
+          {NEXT[o.status] && <button type="button" className="btn sm primary" onClick={() => run((d) => advanceLab(d, o.id))}>{NEXT[o.status]}</button>}
+          {o.status === 'arrived' && !told && <button type="button" className="btn sm primary" onClick={() => { run((d) => { d.labOrders.find((x) => x.id === o.id).calledOn = t; return { ok: true, msg: `${p.name} told that the ${o.name.toLowerCase()} is in` }; }); }}>Patient told</button>}
+          {o.status === 'arrived' && <button type="button" className={'btn sm' + (told && !appt ? ' primary' : '')} onClick={() => setUi({ book: appt ? { resched: appt.id } : { pid: p.id, reason: `${labText(o)} fitting`, date: t } })}>{appt ? 'Move fitting' : 'Book fitting'}</button>}
           {o.status !== 'fitted' && <Menu label={`More actions for ${p.name}`} items={[
-            ...(o.status === 'waiting' ? [{ label: 'Supplier, date and charge', onClick: () => setEdit(o.id) }] : [...contactItems(p, ready), { label: 'Not arrived yet (move back)', onClick: () => run((d) => backToWaitingLab(d, o.id)) }]),
-            record(p), { label: 'Cancel this lab item', onClick: () => { if (window.confirm(`Cancel ${labText(o)} for ${p.name}?`)) run((d) => cancelLab(d, o.id)); } }]} />}
+            ...(o.status === 'arrived' ? contactItems(p, ready) : []),
+            { label: 'Supplier, due date and charge', onClick: () => setEdit(o.id) },
+            ...(o.status !== 'new' ? [{ label: 'Undo the last step', onClick: () => run((d) => backLab(d, o.id)) }] : []),
+            ...(atLab(o) && o.status !== 'picked' ? [{ label: 'Already back: mark as received', onClick: () => run((d) => markArrived(d, o.id)) }] : []),
+            { label: 'Patient record', onClick: () => go('/patients/' + p.id) },
+            { label: 'Cancel this lab item', onClick: () => { if (window.confirm(`Cancel ${labText(o)} for ${p.name}?`)) run((d) => cancelLab(d, o.id)); } }]} />}
         </span>
       </li>
     );
   };
+  const section = (title, list, id, empty, style) => <><h2 className="grp" style={style}>{title} <span>{list.length}</span></h2><ul className="rows fdl lab" data-testid={id}>{list.map(row)}{!list.length && <li className="empty-line">{empty}</li>}</ul></>;
   const eo = edit && db.labOrders.find((o) => o.id === edit);
   return (
     <div className="calm fdesk">
-      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by a supplier. It appears here when the doctor records “Measurement taken”.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
-      <h2 className="grp">Arrived, to be fitted <span>{arrived.length}</span></h2>
-      <ul className="rows fdl" data-testid="lab-arrived">{arrived.map(row)}{!arrived.length && <li className="empty-line">Nothing waiting to be fitted.</li>}</ul>
-      <h2 className="grp" style={{ marginTop: 28 }}>Waiting for the supplier <span>{waiting.length}</span></h2>
-      <ul className="rows fdl" data-testid="lab-waiting">{waiting.map(row)}{!waiting.length && <li className="empty-line">Nothing with a supplier right now.</li>}</ul>
+      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by the lab, from the doctor’s measurement to the fitting.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
+      <p className="flowline">Measurement taken → <b>Lab told</b> → <b>Picked up</b> → <b>Received back</b> → <b>Patient told</b> → Fitted. Press the button on a row when that step happens.</p>
+      {section('To send to the lab', send, 'lab-send', 'Nothing waiting to be sent.')}
+      {section('With the lab', out, 'lab-out', 'Nothing with the lab right now.', { marginTop: 28 })}
+      {section('Back at the clinic, to be fitted', arrived, 'lab-arrived', 'Nothing waiting to be fitted.', { marginTop: 28 })}
       {fitted.length > 0 && <>
         <button type="button" className="linkbtn" style={{ margin: '14px 0 0' }} aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} fitted ({fitted.length})</button>
-        {showDone && <ul className="rows fdl">{fitted.map(row)}</ul>}
+        {showDone && <ul className="rows fdl lab">{fitted.map(row)}</ul>}
       </>}
       {eo && <Details db={db} o={eo} onClose={() => setEdit(null)} />}
       {adding && <AddItem db={db} onClose={() => setAdding(false)} />}

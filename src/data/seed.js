@@ -146,7 +146,9 @@ export function seed() {
     const it = c.items.find((x) => !x.done && sv(x.name)?.lab);
     if (!it || labOrders.length >= 3 || q.some((x) => x.pid === c.pid)) return;
     const n = labOrders.length, lastSeen = visits.filter((v) => v.caseId === c.id).map((v) => v.date).sort().pop();
-    labOrders.push({ id: 'l' + uid(), pid: c.pid, svcId: it.svcId, name: it.name, teeth: it.teeth, caseId: c.id, itemId: it.id, measuredOn: [d(-8), d(-4), d(-10)][n] > lastSeen ? [d(-8), d(-4), d(-10)][n] : lastSeen, status: n === 2 ? 'arrived' : 'waiting', lab: 'Precision Dental Lab', expected: [d(-1), d(3), d(-2)][n], cost: '', arrivedOn: n === 2 ? d(-1) : '', fittedOn: '' });
+    labOrders.push({ id: 'l' + uid(), pid: c.pid, svcId: it.svcId, name: it.name, teeth: it.teeth, caseId: c.id, itemId: it.id, measuredOn: [d(-8), d(-1), d(-10)][n] > lastSeen ? [d(-8), d(-1), d(-10)][n] : lastSeen, // one overdue at the lab, one measured yesterday and not yet sent, one back and waiting to be fitted
+      status: ['picked', 'new', 'arrived'][n], lab: 'Precision Dental Lab', expected: [d(-1), d(6), d(-2)][n], cost: '',
+      calledLabOn: [d(-8), '', d(-10)][n], pickedOn: [d(-7), '', d(-9)][n], arrivedOn: n === 2 ? d(-1) : '', fittedOn: '' });
   });
   const db = { seededOn: t, clinic, labOrders, services, patients, cases, visits, payments, appointments, queue: q, charts, expenses, approvals, inventory, invLog, reports: [],
     staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, nextReg: 6001 + NAMES.length + 1 };

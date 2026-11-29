@@ -730,23 +730,39 @@ h1:focus{outline:none}
 .themesw button{flex:1;font:inherit;font-size:12px;font-weight:600;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--side-muted);cursor:pointer}
 .themesw button.on{background:var(--surface);color:var(--side-ink);border-color:var(--side-ink)}
 @media(max-width:899px){.themesw{display:none}}
-/* Clinic stationery for print: the report sits on the letterhead image, the prescription on the pad image. */
-.lpage{-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:Arial,Helvetica,sans-serif;color:#111}
-.rdoc.lpage.onhead{padding:0!important;background:#fff url(/letterhead.jpg) top center/100% 100% no-repeat;aspect-ratio:905/1280;min-height:0}
-.rdoc.lpage.onhead .lbody{padding:25% 11% 11%}
+/* Clinic stationery: the report sits on the letterhead image, the prescription on the pad image.
+   Both are sized in container units (cqw), so text, spacing and picture scale together as one sheet,
+   on screen at any width and on paper at any size. */
+.rdoc.lpage.onhead{container-type:inline-size;padding:0!important;width:100%;background:#fff url(/letterhead.jpg) top center/100% 100% no-repeat;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rdoc.lpage.onhead .lbody{box-sizing:border-box;min-height:141.4cqw;padding:24.5cqw 11cqw 10.5cqw;font-size:1.9cqw;line-height:1.7}
+.onhead .lbody .rd-date{margin-bottom:1.4em}
+.onhead .lbody h2{font-size:1.45em;margin:0 0 .8em}
+.onhead .lbody .c{margin:0 0 .6em}
+.onhead .lbody p.body{margin:1.1em 0 2em}
+.onhead .lbody td{padding:.12em .8em}
+.onhead .lbody .tot td{padding-top:.8em}
+.onhead .lbody .sign{margin-top:4.5em}
+.onhead .lbody .sign img{max-height:4.4em}
+.preview:has(.onhead){padding:0;min-height:0;overflow:hidden}
 @page letter{size:A4;margin:0}
-/* the pad is 828 × 1280: half-letter proportions */
-@page rx{size:140mm 216mm;margin:0}
-.rxpage{position:relative;width:140mm;height:216mm;background:#fff url(/rx-pad.jpg) top center/100% 100% no-repeat;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* the pad is 828 × 1280. Sized to fit A5 as well, in case that is the paper in the printer. */
+@page rx{size:135.5mm 209.6mm;margin:0}
+.rxpage{container-type:inline-size;position:relative;width:100%;max-width:135.5mm;aspect-ratio:828/1280;background:#fff url(/rx-pad.jpg) top center/100% 100% no-repeat;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rxpage>*{position:absolute;margin:0}
-.rxname{left:24.5%;top:22.35%;font-size:10.5pt}
-.rxdate{left:78.5%;top:22.35%;font-size:10.5pt}
-.rxsub{left:15%;top:27.6%;font-size:8.5pt;color:#444}.rxsub b{color:#b00020}
-.rxtext{left:12%;right:9%;top:33%;white-space:pre-line;font-size:11pt;line-height:1.7}
-.rxsign{right:8%;bottom:7%;text-align:right;font-size:9.5pt}.rxsign img{max-height:13mm}
+.rxname{left:24.5%;top:22.35%;font-size:2.65cqw}
+.rxdate{left:78.5%;top:22.35%;font-size:2.65cqw}
+.rxsub{left:15%;top:27.6%;font-size:2.15cqw;color:#444}.rxsub b{color:#b00020}
+.rxtext{left:12%;right:9%;top:33%;white-space:pre-line;font-size:2.8cqw;line-height:1.7}
+.rxsign{right:8%;bottom:7%;text-align:right;font-size:2.4cqw}.rxsign img{max-height:9cqw}
 @media print{
-  .rxpage{page:rx}
+  .rxpage{page:rx;break-inside:avoid}
   .rpage:has(.rdoc.lpage){page:letter;padding:0!important}
-  .rdoc.lpage.onhead{width:210mm;height:297mm;aspect-ratio:auto}
-  .rdoc.lpage.onhead .lbody{padding:52mm 22mm 24mm}
+  .rdoc.lpage.onhead{break-inside:avoid}
 }
+.onhead .lbody table{font-size:1em}
+.labtrail{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:5px;font-size:12px;color:var(--muted)}
+.labtrail .done{color:var(--ok);font-weight:600}
+.rows.fdl.lab li.fd{align-items:start}
+.flowline{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--sunk);font-size:13.5px;color:var(--muted)}.flowline b{color:var(--ink)}
+/* lab rows on small screens: the buttons go under the patient, not beside the text */
+@media(max-width:900px){.rows.fdl.lab li.fd{grid-template-columns:64px minmax(0,1fr)}.rows.fdl.lab li.fd .st{display:none}.rows.fdl.lab li.fd .acts{grid-column:2;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}}
