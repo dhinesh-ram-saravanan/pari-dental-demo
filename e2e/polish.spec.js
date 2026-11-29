@@ -141,6 +141,6 @@ test('print layouts: record is two A4 sheets, register is one landscape page, re
   await page.getByRole('button', { name: 'Print', exact: true }).click();
   await expect(page.locator('#print .rdoc')).toContainText('Dr.M.Narasimman MDS');
   // a report saved before the letterhead existed still prints on it
-  expect(await page.locator('#print .rdoc').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('letterhead.jpg');
+  await expect(page.locator('#print .rdoc img.sheetbg')).toHaveAttribute('src', '/letterhead.jpg');
   expect(await pages('report')).toBe(1);
 });

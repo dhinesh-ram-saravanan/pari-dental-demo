@@ -47,3 +47,20 @@ test('prescription: name, date, medicines and signature sit in the pad’s blank
     await page.emulateMedia({ media: 'screen' });
   }
 });
+
+// The failure a real user hit: the very first print of a session went out before the stationery image had arrived.
+for (const [what, img, go] of [
+  ['prescription', 'rx-pad.jpg', async (page) => { await fresh(page, '/#/doctor', 'doctor'); await page.getByText('Prescription', { exact: true }).click(); await page.getByRole('button', { name: '+ Paracetamol 650mg' }).click(); await page.getByRole('button', { name: 'Print prescription' }).click(); }],
+  ['report', 'letterhead.jpg', async (page) => { await fresh(page, '/#/reports', 'doctor'); await page.getByRole('button', { name: 'Print', exact: true }).click(); }],
+]) test(`first print of the ${what} waits for the stationery, and prints it with "Background graphics" off`, async ({ page }) => {
+  await page.route(`**/${img}`, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); r.continue(); }); // a slow first download
+  await page.addInitScript(() => { window.__prints = []; });
+  await go(page);
+  // fresh() replaces window.print with a no-op before the app loads; record what the page looks like when print is really called
+  await page.evaluate(() => { window.print = () => window.__prints.push([...document.querySelectorAll('#print img')].map((i) => i.complete && i.naturalWidth > 0)); });
+  await expect.poll(() => page.evaluate(() => window.__prints.length), { timeout: 10000 }).toBe(1);
+  expect(await page.evaluate(() => window.__prints[0])).toEqual([true]); // the image was there when the printer was called
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ path: `screenshots/first-print-${what}.pdf`, preferCSSPageSize: true, printBackground: false });
+  expect(pdf.length).toBeGreaterThan(40000); // the stationery image is in the file even with backgrounds switched off
+});

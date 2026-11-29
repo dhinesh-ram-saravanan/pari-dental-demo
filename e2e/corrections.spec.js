@@ -76,7 +76,7 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await page.getByLabel('Find patient').fill('lakshmi r'); // one match is chosen for you
   await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('p1');
   const preview = page.getByTestId('report-preview');
-  expect(await preview.locator('.rdoc').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('letterhead.jpg'); // the clinic's own letterhead
+  await expect(preview.locator('img.sheetbg')).toHaveAttribute('src', '/letterhead.jpg'); // the clinic's own letterhead
   const pills = page.locator('.pills .ptog');
   expect(await pills.count()).toBeGreaterThan(2);
   await pills.filter({ hasText: 'RCT – molar' }).click();
@@ -96,7 +96,7 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await page.getByRole('button', { name: '+ Paracetamol 650mg' }).click();
   await page.getByRole('button', { name: 'Print prescription' }).click();
   const rx = page.locator('#print .rxpage');
-  expect(await rx.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rx-pad.jpg');
+  await expect(rx.locator('img.sheetbg')).toHaveAttribute('src', '/rx-pad.jpg');
   await expect(rx).toContainText('Mrs. Lakshmi Ramesh');
   await expect(rx).toContainText('Allergic to: Penicillin');
   await expect(rx).toContainText('Paracetamol 650mg');

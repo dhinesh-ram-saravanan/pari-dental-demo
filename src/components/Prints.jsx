@@ -80,6 +80,8 @@ export function RxPrint({ db, visit }) {
   const p = P(db, visit.pid);
   return (
     <div className="rxpage">
+      {/* a real image, not a CSS background: it prints even when the browser's "Background graphics" box is off */}
+      <img className="sheetbg" src="/rx-pad.jpg" alt="" />
       <span className="rxname">{p.title} {p.name}</span>
       <span className="rxdate">{fmtS(visit.date)}</span>
       <span className="rxsub">{ageOf(p) ?? '–'} / {p.sex} · Reg. {p.reg}{p.allergy && <b> · Allergic to: {p.allergy}</b>}</span>
@@ -96,6 +98,7 @@ export function ReportDoc({ db, r }) {
   return (
     // On unless switched off: the page is the clinic's own letterhead, with the letter set in its blank area.
     <div className={'rdoc' + (r.letterhead !== false ? ' lpage onhead' : '')}>
+      {r.letterhead !== false && <img className="sheetbg" src="/letterhead.jpg" alt="" />}
       <div className="lbody">
       <div className="rd-date">{longDate(r.date)}</div>
       <h2>DENTAL TREATMENT REPORT</h2>

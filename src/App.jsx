@@ -107,8 +107,11 @@ export default function App() {
     if (!ui.print) return;
     const done = () => setUi({ print: null });
     window.addEventListener('afterprint', done, { once: true });
-    window.print();
-    return () => window.removeEventListener('afterprint', done);
+    // Wait for the stationery image (letterhead, prescription pad) before printing, or the first print comes out bare.
+    let live = true;
+    const imgs = [...document.querySelectorAll('#print img')];
+    Promise.all(imgs.map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; })))).then(() => { if (live) window.print(); });
+    return () => { live = false; window.removeEventListener('afterprint', done); };
   }, [ui.print]);
   return (
     <>
