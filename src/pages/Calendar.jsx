@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import Menu from '../components/Menu.jsx';
+import { PatientName } from '../components/PatientBits.jsx';
 import { cancelAppt } from './FrontDesk.jsx';
 import { useDb, useUi, setUi, run, update, toast, go } from '../data/store.js';
-import { P, contactItems, remind } from '../data/selectors.js';
-import { addToQueue } from '../data/actions.js';
+import { P, contactItems, remind, waLink, linkTarget } from '../data/selectors.js';
+import { addToQueue, markReminded } from '../data/actions.js';
 import { callEntries, entryCalled, entryClose } from '../logic/followups.js';
 import { today, addDays, fmtS } from '../logic/format.js';
 
@@ -28,7 +29,7 @@ export default function Calendar() {
     return (
       <li className="fd" key={e.key} data-kind={e.kind}>
         <span className={'tm' + (od && !isCalled ? ' lt' : '')}>{isCalled ? dm(e.calledOn) : e.kind === 'lab' ? 'Lab' : e.kind === 'missed' ? 'Missed' : od ? 'Overdue' : e.due === t ? 'Today' : dm(e.due)}{!isCalled && (od || e.kind === 'lab') && <small>{e.kind === 'lab' ? 'arrived' : dm(e.due)}</small>}{isCalled && <small>called</small>}</span>
-        <span className="who2"><b>{p.name}</b> <span className="rs">{e.reason}</span></span><span />
+        <span className="who2"><PatientName p={p} /> <span className="rs">{e.reason}</span></span><span />
         <span className="acts">
           <button type="button" className={'btn sm' + (isCalled || e.kind === 'lab' ? ' primary' : '')} onClick={book}>{e.apptId ? 'Move earlier' : e.kind === 'lab' ? 'Book fitting' : e.kind === 'missed' ? 'Rebook' : 'Book'}</button>
           <Menu label={`More actions for ${p.name}`} items={isCalled
@@ -51,10 +52,14 @@ export default function Calendar() {
           <ul className="rows fdl" data-testid="bookings">
             {appts.map((a) => { const p = P(db, a.pid); return (
               <li className="fd" key={a.id}>
-                <span className="tm">{a.time}</span><span className="who2"><b>{p.name}</b> <span className="rs">{a.reason || 'Appointment'}</span></span>
+                <span className="tm">{a.time}</span><span className="who2"><PatientName p={p} /> <span className="rs">{a.reason || 'Appointment'}</span></span>
                 <span>{ST[a.status] ? <span className={'st ' + ST[a.status][0]}>{ST[a.status][1]}</span> : a.date < t ? <span className="st s-lt">Did not come</span> : null}</span>
                 <span className="acts">
                   {a.status === 'booked' && a.date === t && <button type="button" className="btn sm primary" onClick={() => run((d) => addToQueue(d, p.id, 'Appointment', a.id))}>Check in</button>}
+                  {/* sending the reminder is recorded, so nobody is reminded twice or missed */}
+                  {a.status === 'booked' && a.date > t && p.mobile && (a.remindedOn
+                    ? <span className="sm muted">Reminded {fmtS(a.remindedOn).slice(0, 5)}</span>
+                    : <a className="btn sm wa" href={waLink(p, remind(db, p, a.date, a.reason, a.time))} {...linkTarget(waLink(p, ''))} onClick={() => update((d) => markReminded(d, a.id))}>Remind</a>)}
                   {a.status === 'booked' && <Menu label={`More actions for ${p.name}`} items={[...contactItems(p, remind(db, p, a.date, a.reason, a.time)), { label: 'Reschedule', onClick: () => setUi({ book: { resched: a.id } }) }, { label: 'Cancel booking', onClick: () => cancelAppt(a.id) }]} />}
                 </span>
               </li>
@@ -63,7 +68,7 @@ export default function Calendar() {
           </ul>
         </section>
         <section>
-          <h2 className="grp">To call <span>{toCall.length}</span></h2>
+          <h2 className="grp">To call <span>{toCall.length}</span>{toCall.some((e) => e.due > t) && <small className="sm muted" style={{ fontWeight: 500, marginLeft: 8 }}>{toCall.filter((e) => e.due <= t).length} due now, the rest later this week</small>}</h2>
           <ul className="rows fdl" data-testid="to-call">{toCall.map((v) => fuRow(v, false))}{!toCall.length && <li className="empty-line">No one to call.</li>}</ul>
           <h2 className="grp" style={{ marginTop: 28 }}>Called, not booked yet <span>{called.length}</span></h2>
           <ul className="rows fdl" data-testid="called">{called.map((v) => fuRow(v, true))}{!called.length && <li className="empty-line">Nobody waiting to book.</li>}</ul>

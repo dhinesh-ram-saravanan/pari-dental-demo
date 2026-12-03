@@ -3,6 +3,12 @@ import { fmtD, fmtS, inr } from '../logic/format.js';
 import { ageOf } from '../logic/age.js';
 import { sheetRows } from '../logic/balance.js';
 import { alertsOf, itemText } from '../data/selectors.js';
+import { setUi } from '../data/store.js';
+
+// A patient's name in a list: tapping it opens their card over the page.
+export function PatientName({ p }) {
+  return <button type="button" className="pname" aria-label={`Show ${p.name}’s card`} onClick={(e) => { e.stopPropagation(); setUi({ peek: p.id }); }}>{p.name}</button>;
+}
 
 export function Head({ title, sub, children }) {
   return <div className="phead"><div><h1>{title}</h1>{sub && <p className="sub">{sub}</p>}</div>{children && <div className="pact">{children}</div>}</div>;

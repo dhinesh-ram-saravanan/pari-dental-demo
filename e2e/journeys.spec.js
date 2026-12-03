@@ -126,8 +126,8 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await sheet.getByRole('button', { name: 'Cash' }).click();
     await expect(sheet.getByTestId('carried')).toHaveText('₹700');
     await expect(sheet).toContainText('in 1 week'); // the doctor's suggestion is shown
-    await sheet.getByLabel('Time').selectOption('09:00');
-    await expect(sheet.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/91\d{10}\?text=/);
+    await sheet.getByLabel('Time').selectOption('11:30');
+    await expect(sheet.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/web\.whatsapp\.com\/send\?phone=91\d{10}&text=/); // desk PC: straight into the chat
     await expect(sheet.getByRole('button', { name: 'Dr. Narasimman' })).toHaveAttribute('aria-pressed', 'true');
     await axe(page);
     await page.screenshot({ path: 'screenshots/desktop-checkout.png' });
@@ -165,7 +165,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
 test('5 · Calendar: mark called → Called list → Book clears it', async ({ page }) => {
   await fresh(page, '/#/calendar');
   const toCall = page.getByTestId('to-call'), called = page.getByTestId('called');
-  const first = toCall.locator('li').first(), name = await first.locator('b').first().innerText();
+  const first = toCall.locator('li').first(), name = await first.locator('.pname').innerText();
   await first.getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Mark as called' }).click();
   await expect(toast(page)).toContainText('Called, not booked yet');
@@ -179,10 +179,10 @@ test('5 · Calendar: mark called → Called list → Book clears it', async ({ p
   await expect(dlg).toContainText('Choose today or a later date'); // the past is blocked
   const day = new Date(Date.now() + 5 * 864e5).toLocaleDateString('en-CA');
   await dlg.getByLabel('Date').fill(day);
-  await dlg.getByLabel('Time').selectOption('09:00');
+  await dlg.getByLabel('Time').selectOption('10:00'); // first slot of the day
   await axe(page);
   await dlg.getByRole('button', { name: 'Book' }).click();
-  await expect(toast(page)).toContainText(`Booked ${name} at 09:00`);
+  await expect(toast(page)).toContainText(`Booked ${name} at 10:00`);
   await expect(called).not.toContainText(name);
   await expect(toCall).not.toContainText(name);
   await expect(page.getByTestId('bookings')).toContainText(name);
@@ -191,8 +191,9 @@ test('5 · Calendar: mark called → Called list → Book clears it', async ({ p
   await page.getByRole('button', { name: '+ Book appointment' }).click();
   await dlg.getByRole('combobox', { name: 'Patient' }).selectOption({ index: 3 });
   await dlg.getByLabel('Date').fill(day);
-  await expect(dlg.getByRole('option', { name: `09:00 · ${name}` })).toBeDisabled(); // the taken slot cannot be picked
-  await expect(dlg.getByLabel('Time')).toHaveValue('09:30'); // the next free slot is offered instead
+  await expect(dlg.getByRole('option', { name: `10:00 · ${name}` })).toBeDisabled(); // the taken slot cannot be picked
+  await expect(dlg.getByLabel('Time')).not.toHaveValue('10:00'); // a free slot is offered instead
+  await expect(dlg.getByRole('option', { name: '09:00' })).toHaveCount(0); // nothing before opening time
 });
 
 test('6 · Registers: import the sample Excel, check the preview, export and re-read', async ({ page }, info) => {
@@ -218,7 +219,7 @@ test('6 · Registers: import the sample Excel, check the preview, export and re-
   const file = info.outputPath(dl.suggestedFilename());
   await dl.saveAs(file);
   const wb = XLSX.read(readFileSync(file)), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-  expect(Object.keys(rows[0])).toEqual(['Reg No.', 'Date', 'Name', 'Treatment', 'Mobile Number', 'Address', 'Age', 'Sex', 'DOB']);
+  expect(Object.keys(rows[0])).toEqual(['Reg No.', 'Date', 'Name', 'Treatment', 'Mobile Number', 'Address', 'Age', 'Sex', 'Day', 'Month', 'Year', 'DOB']); // the clinic's own sheet layout
   expect(rows).toHaveLength(43);
   expect(rows[0]).toMatchObject({ 'Reg No.': 5826, Date: '10/12/2025', Name: 'Ramya S', DOB: '12/05/1996' });
 
@@ -270,7 +271,7 @@ test('8 · Overview: a KPI tile opens its log; dismiss and restore a notice', as
   await fresh(page, '/#/overview', 'doctor');
   await page.getByRole('button', { name: /Pending dues/ }).click();
   const log = page.getByRole('dialog', { name: /Pending dues/ });
-  await expect(log.locator('tbody tr')).toHaveCount(16);
+  await expect(log.locator('tbody tr')).toHaveCount(15); // a visit still at checkout is not owed yet
   await axe(page);
   await log.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: /Patients today/ }).click();

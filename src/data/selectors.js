@@ -18,7 +18,16 @@ export const caseLine = (c) => `${c.title} · ${c.ortho ? 'month ' + Math.max(1,
 export const pendingAppr = (db) => db.approvals.filter((a) => a.status === 'pending');
 export const treaters = (db) => db.staff.filter((s) => s.active && (s.role === 'Doctor' || s.role === 'Junior doctor'));
 export const itemText = (x) => x.name + (x.teeth?.length ? ' ' + x.teeth.join(',') : '') + (x.step ? ` (${x.step.toLowerCase()})` : '');
-export const waLink = (p, msg) => `https://wa.me/91${(p.mobile || '').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(msg)}`;
+// On a phone, wa.me opens the WhatsApp app. On a desk PC, wa.me stops on a "Continue to chat" page and loses the chat
+// if WhatsApp Web asks to log in, so the PC goes straight to WhatsApp Web's own address, which opens the chat.
+const onPhone = () => typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+export const waUrl = (number, msg) => {
+  const n = '91' + String(number || '').replace(/\D/g, '').slice(-10), t = encodeURIComponent(msg);
+  return onPhone() ? `https://wa.me/${n}?text=${t}` : `https://web.whatsapp.com/send?phone=${n}&text=${t}`;
+};
+export const waLink = (p, msg) => waUrl(p.mobile, msg);
+// WhatsApp Web always opens in the same tab: a second tab makes it say "WhatsApp is open in another window".
+export const linkTarget = (href) => (/whatsapp\.com|wa\.me/.test(href) ? { target: 'pari-whatsapp' } : /^https?:/.test(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {});
 // Contact actions for a ⋯ menu; none when the patient has no mobile on file (old imported records).
 export const contactItems = (p, msg, again = '') => (p.mobile
   ? [{ label: 'WhatsApp' + again, href: waLink(p, msg) }, { label: 'Call' + again, href: 'tel:+91' + p.mobile }]
@@ -34,8 +43,12 @@ export const remind = (db, p, date, reason, time) => fill(db.clinic.template, { 
 export const dueMsg = (db, p) => `Hello ${p.name}, a balance of ${inr(bal(db, p.id))} is pending at ${db.clinic.name}. You can pay at your next visit. Thank you.`;
 
 // What the patient is here for: the booking reason, else the next planned item, else the complaint.
+// After the doctor hands over, the row says what was done today.
+const visitText = (db, x) => { const v = x.visitId && db.visits.find((y) => y.id === x.visitId); return v?.services.length ? v.services.map(itemText).join(', ') : ''; };
 export const procOf = (db, pid, reason) => {
   if (reason) return reason;
+  const lab = (db.labOrders || []).find((o) => o.pid === pid && o.status === 'arrived'); // back from the lab: here for the fitting
+  if (lab) return `${lab.name}${lab.teeth?.length ? ' ' + lab.teeth.join(',') : ''} fitting`;
   const c = openCases(db, pid)[0], n = c && c.items.find((x) => !x.done);
   return n ? itemText(n) : P(db, pid).complaint || 'Consultation';
 };
@@ -43,7 +56,7 @@ export const procOf = (db, pid, reason) => {
 // Today's single list: everyone in the queue plus bookings not yet arrived.
 export function todayRows(db) {
   const t = today(), rows = [];
-  tq(db).forEach((x) => { const ap = db.appointments.find((a) => a.pid === x.pid && a.date === t && a.status !== 'booked' && a.status !== 'cancelled'); rows.push({ k: 'q', id: x.id, pid: x.pid, time: x.time, token: x.token, st: x.status, src: x.source, inTime: x.inTime, reason: procOf(db, x.pid, ap?.reason) }); });
+  tq(db).forEach((x) => { const ap = db.appointments.find((a) => a.pid === x.pid && a.date === t && a.status !== 'booked' && a.status !== 'cancelled'); rows.push({ k: 'q', id: x.id, pid: x.pid, time: x.time, token: x.token, st: x.status, src: x.source, inTime: x.inTime, reason: visitText(db, x) || procOf(db, x.pid, ap?.reason) }); });
   db.appointments.filter((a) => a.date === t && a.status === 'booked').forEach((a) => rows.push({ k: 'a', id: a.id, pid: a.pid, time: a.time, st: 'notyet', src: 'Appointment', reason: procOf(db, a.pid, a.reason) }));
   const o = { in: 0, checkout: 1, waiting: 2, notyet: 3, done: 4 };
   return rows.sort((a, b) => o[a.st] - o[b.st] || a.time.localeCompare(b.time));
@@ -101,7 +114,11 @@ export function frontNotices(db) {
   const stale = db.queue.filter((x) => x.status === 'checkout' && x.date < t && P(db, x.pid));
   if (stale.length) N.push({ k: 'oldco:' + stale.map((x) => x.id).join(','), tone: 'pay', text: `${stale.length} checkout${s(stale.length)} not finished from an earlier day: ${stale.map((x) => `${P(db, x.pid).name} (${fmtD(x.date)})`).join(', ')}`, act: { label: 'Checkout', do: 'checkout', arg: stale[0].id } });
   const tm = db.appointments.filter((a) => a.date === addDays(t, 1) && a.status === 'booked');
-  if (tm.length) N.push({ k: 'tmr:' + t, tone: 'info', text: `${tm.length} booked for tomorrow. Send WhatsApp reminders.`, act: { label: 'See bookings', do: 'tomorrow' } });
+  const unsent = tm.filter((a) => !a.remindedOn);
+  if (unsent.length) N.push({ k: `tmr:${t}:${unsent.length}`, tone: 'info', text: `${unsent.length} of ${tm.length} booked for tomorrow not reminded yet. Each booking has a Remind button.`, act: { label: 'See bookings', do: 'tomorrow' } });
+  // visits from an earlier day that were never finished: someone left with the doctor, or never got seen
+  const left = db.queue.filter((x) => x.date < t && (x.status === 'in' || x.status === 'waiting') && P(db, x.pid));
+  if (left.length) N.push({ k: 'left:' + left.map((x) => x.id).join(','), tone: 'warn', text: `Not finished on an earlier day: ${left.map((x) => `${P(db, x.pid).name} (${x.status === 'in' ? 'was with the doctor' : 'was waiting'}, ${fmtD(x.date)})`).join(', ')}. Clear them, then add the patient to today if they are back.`, act: { label: 'Clear these', do: 'clearLeft' } });
   const ready = labToCall(db);
   if (ready.length) N.push({ k: 'labin:' + ready.map((o) => o.id).join(','), tone: 'pay', text: `Lab work arrived, call for fitting: ${ready.map((o) => `${P(db, o.pid).name} (${labText(o)})`).join(', ')}`, act: { label: 'Call list', do: 'go', arg: '/calendar' } });
   const who = (o) => `${labText(o)} for ${P(db, o.pid).name}`;

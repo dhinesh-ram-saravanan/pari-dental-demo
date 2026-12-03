@@ -2,11 +2,11 @@ import { useState } from 'react';
 import Modal from '../components/Modal.jsx';
 import { RxPrint } from '../components/Prints.jsx';
 import { useDb, getDb, useUi, setUi, run, update, toast } from '../data/store.js';
-import { P, svByName, treaters, caseLine, waLink, remind, SLOT_TAKEN } from '../data/selectors.js';
+import { P, svByName, treaters, caseLine, waLink, remind, SLOT_TAKEN, linkTarget } from '../data/selectors.js';
 import { checkout, firstFree } from '../data/actions.js';
 import { balBefore } from '../logic/balance.js';
 import { today, inr, sum, uid } from '../logic/format.js';
-import { NEXTS, SLOTS, PAY_MODES } from '../data/constants.js';
+import { NEXTS, slotsFor, PAY_MODES } from '../data/constants.js';
 import { ReceiptPrint } from '../components/Prints.jsx';
 
 // Reception's checkout, as a sheet over the front desk. Draft lives in ui.co.
@@ -45,8 +45,10 @@ export default function CheckoutSheet() {
       <div className="due tot"><span>Total due</span><span data-testid="total-due">{inr(due)}</span></div>
       <div className="sec">Payment</div>
       <div className="amt">₹<input type="number" min="0" step="1" inputMode="numeric" data-autofocus value={co.paid} aria-label="Amount received" onChange={(e) => set({ paid: e.target.value })} /></div>
-      <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Payment">
+      <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Amount">
         {chip(co.paid !== '' && paid === due, 'Full', () => set({ paid: String(due) }))}{chip(co.paid === '0', 'Nothing today', () => set({ paid: '0' }))}
+      </div>
+      <div className="chips paymode" role="group" aria-label="Paid by"><span className="sm muted">Paid by</span>
         {PAY_MODES.map((m) => chip(co.mode === m, m, () => set({ mode: m })))}
       </div>
       <div className={'bal' + (nb <= 0 ? ' zero' : '')}><span>{nb < 0 ? 'Advance' : 'Balance carried forward'}</span><b data-testid="carried">{inr(Math.abs(nb))}</b></div>
@@ -74,14 +76,14 @@ export default function CheckoutSheet() {
         <div className="fgrid3">
           <label>Reason<input value={co.reason} onChange={(e) => set({ reason: e.target.value })} /></label>
           <label>Date<input type="date" value={co.date} min={today()} onChange={(e) => set({ date: e.target.value, time: e.target.value ? firstFree(db, e.target.value) : co.time })} /></label>
-          {co.nextMode === 'book' ? <label>Time<select className="slots" value={co.time} onChange={(e) => set({ time: e.target.value })}>{SLOTS.map((s) => <option key={s} value={s} disabled={taken.has(s)}>{s}{taken.has(s) ? ` · ${taken.get(s)}` : ''}</option>)}</select></label> : <span />}
+          {co.nextMode === 'book' ? <label>Time<select className="slots" value={co.time} onChange={(e) => set({ time: e.target.value })}>{slotsFor(co.date).map((s) => <option key={s} value={s} disabled={taken.has(s)}>{s}{taken.has(s) ? ` · ${taken.get(s)}` : ''}</option>)}</select></label> : <span />}
         </div>
       )}
       <p className="sm muted" style={{ margin: '0 0 12px' }}>Plan: {c ? (c.status === 'closed' ? 'completed' : 'ongoing, ' + caseLine(c)) : '–'}</p>
       <div className="row-actions" style={{ justifyContent: 'space-between' }}>
         <span><b>{inr(paid)}</b> received · {nb < 0 ? 'advance ' + inr(-nb) : 'balance ' + inr(nb)}</span>
         <span className="row-actions">
-          {co.nextMode === 'book' && <a className="btn wa" target="_blank" rel="noopener noreferrer" href={waLink(p, remind(db, p, co.date, co.reason, co.time))}>WhatsApp</a>}
+          {co.nextMode !== 'none' && p.mobile && <a className="btn wa" href={waLink(p, remind(db, p, co.date, co.reason, co.nextMode === 'book' ? co.time : ''))} {...linkTarget(waLink(p, ''))}>WhatsApp</a>}
           <button type="button" className="btn primary lg" onClick={save}>Save</button>
         </span>
       </div>

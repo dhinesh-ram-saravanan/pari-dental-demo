@@ -17,7 +17,7 @@ export function RecordPrint({ db, p }) {
     <>
       <div className="pg">
         <h1>PARI DENTAL HOSPITAL</h1>
-        <div className="addr">{db.clinic.addr}<br />Mobile: {db.clinic.phone} · e-mail: {db.clinic.email}</div>
+        <div className="addr">{db.clinic.addr}<br />Clinic: {db.clinic.phone}{db.clinic.mobile ? ` · Mobile: ${db.clinic.mobile}` : ''} · e-mail: {db.clinic.email}</div>
         <Row a="Reg. No." b={p.reg} c="Date" d={fmtS(p.created)} /><Row a={'Name: ' + p.title} b={p.name} c="Age / Sex" d={`${ageOf(p) ?? ''} / ${p.sex}`} />
         <Row a="Address" b={p.address} /><Row a="Mobile No." b={p.mobile} c="Emergency Contact No. & Relation" d={p.emerg} />
         <Row a="email" b={p.email} c="D.O.B. / Profession" d={`${p.dob ? fmtS(p.dob) : ''} ${p.prof || ''}`} /><Row a="Office Ph. No." b={p.office} c="Referred by" d={p.ref} />
@@ -57,13 +57,13 @@ export function ReceiptPrint({ db, visit }) {
   return (
     <div className="pg">
       <h1>PARI DENTAL HOSPITAL</h1>
-      <div className="addr">{db.clinic.addr}<br />Mobile: {db.clinic.phone}</div>
+      <div className="addr">{db.clinic.addr}<br />Clinic: {db.clinic.phone}{db.clinic.mobile ? ` · Mobile: ${db.clinic.mobile}` : ''}</div>
       <p style={{ textAlign: 'center', fontWeight: 700, margin: '4mm 0' }}>RECEIPT</p>
       <div className="pr"><div style={{ flex: 1 }}><span>Name</span> {p.title} {p.name}</div><div><span>Reg. No.</span> {p.reg}</div><div><span>Date</span> {fmtS(visit.date)}</div></div>
       <table className="pt" style={{ marginTop: '4mm' }}>
         <thead><tr><th>Treatment</th><th style={{ width: '28%' }}>Amount</th></tr></thead>
         <tbody>
-          {visit.services.map((s, i) => <tr key={i}><td>{s.name}{s.teeth?.length ? ` (${s.teeth.join(', ')})` : ''}</td><td>{inr(s.price)}</td></tr>)}
+          {visit.services.map((s, i) => <tr key={i}><td>{s.name}{s.teeth?.length ? ` (${s.teeth.join(', ')})` : ''}{s.step ? ` – ${s.step.toLowerCase()}` : ''}</td><td>{inr(s.price)}</td></tr>)}
           <tr><td>Previous balance</td><td>{inr(prev)}</td></tr>
           <tr><td><b>Total due</b></td><td><b>{inr(prev + visit.total)}</b></td></tr>
           <tr><td>Received{pays.length ? ` (${pays.map((x) => x.mode).join(', ')})` : ''}</td><td>{inr(paid)}</td></tr>
@@ -126,7 +126,7 @@ export function RegisterPrint({ rows, from, to }) {
       <table className="pt" style={{ fontSize: '8.5pt' }}>
         <thead><tr>{['Date', 'ID No.', 'Patient name', 'Age', 'Sex', 'Category', 'Treatment procedure', 'Appointment', 'In', 'Out', 'Duration', 'Remarks', 'Payment', 'Balance', 'Consulted by', 'Mobile no.'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
-          {rows.map((r) => <tr key={r.key}><td>{fmtS(r.date)}</td><td>{r.reg}</td><td>{r.name}</td><td>{r.age}</td><td>{r.sex}</td><td>{r.cat === 'o' ? 'Ortho' : 'General'}</td><td>{r.proc}</td><td>{r.walkin ? 'Walk-in' : r.appt}</td><td>{r.inT}</td><td>{r.outT}</td><td>{r.dur != null ? r.dur + ' min' : ''}</td><td>{r.remarks}</td><td>{r.pay ? inr(r.pay) : ''}</td><td>{inr(r.bal)}</td><td>{r.doc}</td><td>{r.mobile}</td></tr>)}
+          {rows.map((r) => <tr key={r.key}><td>{fmtS(r.date)}</td><td>{r.reg}</td><td>{r.name}</td><td>{r.age}</td><td>{r.sex}</td><td>{r.cat === 'o' ? 'Ortho' : 'General'}</td><td>{r.proc}{r.planned ? ' (planned)' : ''}</td><td>{r.walkin ? 'Walk-in' : r.appt}</td><td>{r.inT}</td><td>{r.outT}</td><td>{r.dur != null ? r.dur + ' min' : ''}</td><td>{r.remarks}</td><td>{r.pay ? inr(r.pay) : ''}</td><td>{inr(r.bal)}</td><td>{r.doc}</td><td>{r.mobile}</td></tr>)}
         </tbody>
       </table>
     </div>

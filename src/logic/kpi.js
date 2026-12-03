@@ -1,6 +1,6 @@
 import { today, sum, mins, inr } from './format.js';
 import { bal, owing } from './balance.js';
-import { dueFU } from './followups.js';
+import { callsDue } from './followups.js';
 import { invAlerts } from './inventory.js';
 
 // Raw numbers behind the doctor's overview tiles.
@@ -17,7 +17,7 @@ export function kpiNumbers(db) {
     dues: sum(dues, (p) => bal(db, p.id)), owingPatients: dues.length,
     avgChair: timed.length ? Math.round(sum(timed, (v) => mins(v.outTime) - mins(v.inTime)) / timed.length) : 0, timedVisits: timed.length,
     activeOrtho: db.cases.filter((c) => c.status === 'open' && c.ortho).length,
-    followUpsDue: dueFU(db).length,
+    followUpsDue: callsDue(db).length, // the same people the Calendar badge counts
     newPatients: db.patients.filter((p) => (p.created || '').startsWith(m) && !p.imported).length,
     stockAlerts: invAlerts(db).length,
   };
@@ -32,7 +32,7 @@ export function kpis(db) {
     { k: 'dues', l: 'Pending dues', v: inr(n.dues), s: `${n.owingPatients} patients`, tone: 'pay' },
     { k: 'chair', l: 'Average chair time today', v: n.avgChair ? n.avgChair + ' min' : '–', s: `${n.timedVisits} visits timed` },
     { k: 'ortho', l: 'Active ortho cases', v: n.activeOrtho, s: 'braces and aligners' },
-    { k: 'fu', l: 'Follow-ups due', v: n.followUpsDue, s: 'today or overdue, not booked' },
+    { k: 'fu', l: 'Follow-ups due', v: n.followUpsDue, s: 'to call today: same as the Calendar' },
     { k: 'newp', l: 'New patients this month', v: n.newPatients, s: 'registered here' },
     { k: 'exp', l: 'Spent this month', v: inr(n.spentMonth), s: `${n.expensesMonth} expenses` },
     { k: 'stock', l: 'Stock alerts', v: n.stockAlerts, s: 'low, expiring or expired', tone: n.stockAlerts ? 'warn' : '' },

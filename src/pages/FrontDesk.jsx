@@ -3,9 +3,9 @@ import Menu from '../components/Menu.jsx';
 import Notices from '../components/Notices.jsx';
 import { useDb, useUi, setUi, run, go } from '../data/store.js';
 import { ReceiptPrint } from '../components/Prints.jsx';
-import { Peek } from './Doctor.jsx';
+import { PatientName } from '../components/PatientBits.jsx';
 import { P, todayRows, alertsOf, procOf, frontNotices, contactItems, findPatients, remind } from '../data/selectors.js';
-import { addToQueue, sendIn, coInit, removeFromQueue, backToWaiting, cancelBooking, reopenCheckout } from '../data/actions.js';
+import { addToQueue, sendIn, coInit, removeFromQueue, backToWaiting, cancelBooking, reopenCheckout, clearLeftOver } from '../data/actions.js';
 import { bal } from '../logic/balance.js';
 import { today, addDays, nowT, inr, sum, longDay } from '../logic/format.js';
 
@@ -16,7 +16,6 @@ export default function FrontDesk() {
   const db = useDb(), ui = useUi();
   const [search, setSearch] = useState('');
   const [showDone, setShowDone] = useState(false);
-  const [card, setCard] = useState(null); // patient whose card is open from the search
   const rows = todayRows(db), cur = rows.find((r) => r.st === 'in'), nxt = rows.filter((r) => r.st === 'waiting').sort((a, b) => a.token - b.token)[0];
   const order = { checkout: 0, in: 1, waiting: 2, notyet: 3, done: 4 };
   const active = rows.filter((r) => r.st !== 'done').sort((a, b) => order[a.st] - order[b.st] || (a.st === 'waiting' ? a.token - b.token : a.time.localeCompare(b.time)));
@@ -29,7 +28,7 @@ export default function FrontDesk() {
   const all = findPatients(db, search), found = all.slice(0, 6);
   const onNotice = (a) => ({ review: () => go('/register/' + a.arg), checkout: () => openCo(a.arg), go: () => go(a.arg),
     dues: () => { setUi({ treg: { pay: 'owes', from: addDays(today(), -365), to: today() } }); go('/patients/treatment'); },
-    tomorrow: () => { setUi({ calDay: addDays(today(), 1) }); go('/calendar'); } }[a.do]());
+    tomorrow: () => { setUi({ calDay: addDays(today(), 1) }); go('/calendar'); }, clearLeft: () => run((d) => clearLeftOver(d)) }[a.do]());
 
   const row = (r) => {
     const p = P(db, r.pid), late = r.st === 'notyet' && r.time < nowT(), [c, l] = ST[r.st], al = alertsOf(p);
@@ -53,7 +52,7 @@ export default function FrontDesk() {
     return (
       <li className="fd" key={r.k + r.id} data-status={r.st}>
         <span className="tm">{r.time}{r.k === 'q' && <small>#{r.token}</small>}</span>
-        <span className="who2"><b>{p.name}</b> <span className="rs">{r.reason}</span>{!p.verified && <span className="al" style={{ color: 'var(--warn)' }}>New form</span>}{r.st !== 'done' && r.st !== 'checkout' && bal(db, p.id) > 0 && <span className="al">Owes {inr(bal(db, p.id))} from earlier</span>}{al.length > 0 && <span className="al">{al.join(', ')}</span>}</span>
+        <span className="who2"><PatientName p={p} /> <span className="rs">{r.reason}</span>{!p.verified && <span className="al" style={{ color: 'var(--warn)' }}>New form</span>}{r.st !== 'done' && r.st !== 'checkout' && bal(db, p.id) > 0 && <span className="al">Owes {inr(bal(db, p.id))} from earlier</span>}{al.length > 0 && <span className="al">{al.join(', ')}</span>}</span>
         <span className={'st ' + (late ? 's-lt' : c)}>{late ? 'Late' : l}</span>
         <span className="acts">{act}<Menu items={items} label={`More actions for ${p.name}`} /></span>
       </li>
@@ -75,7 +74,7 @@ export default function FrontDesk() {
           {found.map((p) => (
             <div className="li" key={p.id}>
               <div className="when">{p.reg}</div>
-              <div><button type="button" className="linkbtn" style={{ fontWeight: 700 }} aria-label={`Show ${p.name}’s card`} onClick={() => setCard(p.id)}>{p.name}</button><div className="what">{p.mobile}{bal(db, p.id) > 0 && <> · <span style={{ color: 'var(--bad)' }}>owes {inr(bal(db, p.id))}</span></>} · {procOf(db, p.id)}</div></div>
+              <div><PatientName p={p} /><div className="what">{p.mobile}{bal(db, p.id) > 0 && <> · <span style={{ color: 'var(--bad)' }}>owes {inr(bal(db, p.id))}</span></>} · {procOf(db, p.id)}</div></div>
               <div className="row-actions">
                 <button type="button" className="btn sm ghost" onClick={() => go('/patients/' + p.id)}>Record</button>
                 <button type="button" className="btn sm ghost" onClick={() => setUi({ book: { pid: p.id } })}>Book</button>
@@ -90,7 +89,6 @@ export default function FrontDesk() {
       {cur
         ? <div className="drbar busy" data-testid="doctor-bar"><span><i />With the doctor: <b>{P(db, cur.pid).name}</b> since {cur.inTime || cur.time} · token {cur.token} · {cur.reason}</span></div>
         : <div className="drbar free" data-testid="doctor-bar"><span><i />Doctor is free{nxt ? <> · next: <b>{P(db, nxt.pid).name}</b> (token {nxt.token})</> : ' · no one waiting'}</span>{nxt && <button type="button" className="btn sm brass" onClick={() => run((d) => sendIn(d, nxt.id))}>Send in</button>}</div>}
-      {card && <Peek db={db} pid={card} onClose={() => setCard(null)} />}
       <Notices list={frontNotices(db)} cap={3} onAct={onNotice} />
       <h2 className="grp">Today <span>{rows.length}</span></h2>
       <ul className="rows fdl" data-testid="today-list">{active.map(row)}{!active.length && <li className="empty-line">No one yet today.</li>}</ul>

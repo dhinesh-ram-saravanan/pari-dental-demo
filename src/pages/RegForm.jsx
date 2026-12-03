@@ -48,7 +48,7 @@ export default function RegForm({ initial, kiosk, self, onSave }) {
   function submit(e) {
     e.preventDefault();
     const errs = validateReg(r);
-    if (Object.keys(errs).length) { jump.current = true; setE(errs); toast('Please check the highlighted fields'); return; }
+    if (Object.keys(errs).length) { jump.current = true; setE(errs); if (window.innerWidth >= 700) toast('Please check the highlighted fields'); return; }
     const clash = mobileClash(db, r);
     if (clash && !dupOk.current && !kiosk) { dupOk.current = true; setClash(clash); return; }
     onSave(r);

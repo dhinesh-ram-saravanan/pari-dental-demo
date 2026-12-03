@@ -67,7 +67,7 @@ export function seed() {
     for (let m = 1; m < months; m++) V(c, d(-(months - m) * 30), [2 + m], inst, 'UPI');
     const nv = [d(-4), d(3), d(2), d(9), d(-1), d(6), d(1)][n], last = visits[visits.length - 1];
     last.nextVisit = nv; last.nextReason = 'Monthly adjustment'; last.fu = n % 2 ? 'booked' : 'pending';
-    if (last.fu === 'booked') A(pid, nv < t ? t : nv, ['16:00', '17:30', '18:30', '11:00'][n % 4], 'Monthly adjustment');
+    if (last.fu === 'booked') A(pid, nv < t ? t : nv, ['19:30', '17:30', '18:30', '11:00'][n % 4], 'Monthly adjustment');
   });
   // general cases
   const GP = [['RCT – molar', 'PFM crown', ['36', '46', '16', '26']], ['Composite filling', null, ['14', '24', '25', '15', '35']], ['Extraction', null, ['38', '48', '18']], ['Scaling & polishing', null, []], ['RCT – anterior', 'PFM crown', ['11', '21']], ['Surgical / impaction extraction', 'Review', ['48', '38']], ['Removable partial denture', null, []], ['Implant', 'Zirconia crown', ['46', '36']]];

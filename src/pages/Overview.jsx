@@ -7,7 +7,7 @@ import { P, tq, doctorNotices, caseLine } from '../data/selectors.js';
 import { decideApproval } from '../data/actions.js';
 import { kpis } from '../logic/kpi.js';
 import { bal, owing } from '../logic/balance.js';
-import { dueFU } from '../logic/followups.js';
+import { callsDue } from '../logic/followups.js';
 import { invAlerts, invQty, nearExp, invStatus } from '../logic/inventory.js';
 import { today, fmtS, inr, mins, longDay } from '../logic/format.js';
 
@@ -22,7 +22,7 @@ function kpiLog(db, k) {
     case 'dues': return [['Reg No.', 'Patient', 'Category', 'Balance'], owing(db).sort((a, b) => bal(db, b.id) - bal(db, a.id)).map((p) => [p.reg, name(p.id), p.cat === 'o' ? 'Ortho' : 'General', inr(bal(db, p.id))])];
     case 'chair': return [['Patient', 'In', 'Out', 'Duration'], db.visits.filter((v) => v.date === t && v.inTime && v.outTime).map((v) => [name(v.pid), v.inTime, v.outTime, `${mins(v.outTime) - mins(v.inTime)} min`])];
     case 'ortho': return [['Patient', 'Case', 'Due'], db.cases.filter((c) => c.status === 'open' && c.ortho).map((c) => [name(c.pid), caseLine(c), inr(bal(db, c.pid))])];
-    case 'fu': return [['Patient', 'Reason', 'Due', 'Status'], dueFU(db).map((v) => [name(v.pid), v.nextReason || '', fmtS(v.nextVisit), v.fu === 'contacted' ? 'Called' : 'To call'])];
+    case 'fu': return [['Patient', 'Why', 'Since', 'Status'], callsDue(db).map((e) => [name(e.pid), e.reason, fmtS(e.due), 'To call'])];
     case 'newp': return [['Reg No.', 'Patient', 'Registered', 'Complaint'], db.patients.filter((p) => (p.created || '').startsWith(m) && !p.imported).map((p) => [p.reg, name(p.id), fmtS(p.created), p.complaint || ''])];
     case 'exp': return [['Date', 'Item', 'Category', 'Amount'], db.expenses.filter((e) => e.date.startsWith(m) && e.date <= t).map((e) => [fmtS(e.date), e.item, e.category, inr(e.amount)])];
     default: return [['Item', 'In stock', 'Expiry', 'Status'], invAlerts(db).map((i) => [i.name, `${invQty(i)} ${i.unit}`, nearExp(i) ? fmtS(nearExp(i)) : '–', invStatus(i)[1]])];

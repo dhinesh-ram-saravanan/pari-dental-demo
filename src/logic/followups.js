@@ -8,6 +8,8 @@ export const openFU = (db) => db.visits.filter((v) => v.nextVisit && v.fu && v.f
 const upcoming = (db) => new Set(db.appointments.filter((a) => a.status === 'booked' && a.date >= today()).map((a) => a.pid));
 const waitingForCall = (db) => { const up = upcoming(db); return openFU(db).filter((v) => !(v.fu === 'booked' && up.has(v.pid))); };
 export const dueFU = (db) => waitingForCall(db).filter((v) => v.nextVisit <= today());
+// already coming: a booking from today on, or a place in today's queue
+const coming = (db) => new Set([...upcoming(db), ...db.queue.filter((q) => q.date === today() && q.status !== 'done' && q.status !== 'left').map((q) => q.pid)]);
 
 export function callLists(db) {
   const open = waitingForCall(db).filter((v) => v.nextVisit <= addDays(today(), 7));
@@ -22,8 +24,9 @@ export function callLists(db) {
 //   fu     – the doctor asked for a next visit and none is booked
 // → { toCall, called }, each entry { key, kind, id, pid, reason, due, calledOn }
 export function callEntries(db) {
-  const t = today(), seen = new Set(), out = [];
-  const add = (e) => { if (!seen.has(e.pid) && db.patients.some((p) => p.id === e.pid)) { seen.add(e.pid); out.push(e); } };
+  const t = today(), seen = new Set(), out = [], here = coming(db);
+  // arrived lab work is the one exception: the patient is told even when a fitting is booked (they may come sooner)
+  const add = (e) => { if (!seen.has(e.pid) && db.patients.some((p) => p.id === e.pid) && (e.kind === 'lab' || !here.has(e.pid))) { seen.add(e.pid); out.push(e); } };
   labToCall(db).forEach((o) => {
     const a = fittingBooked(db, o); // booked at the measurement checkout: tell them it is in, they may come sooner
     add({ key: 'lab:' + o.id, kind: 'lab', id: o.id, pid: o.pid, apptId: a?.id, reason: `${labText(o)} has arrived, ${a ? `fitting is on ${a.date.slice(8)}/${a.date.slice(5, 7)}: offer an earlier slot` : 'book the fitting'}`, book: `${labText(o)} fitting`, due: o.arrivedOn || t, calledOn: o.calledOn || '' });

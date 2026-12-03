@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import RegForm from './RegForm.jsx';
 import { useDb, update, toast, go } from '../data/store.js';
-import { tq } from '../data/selectors.js';
+import { tq, waUrl, linkTarget } from '../data/selectors.js';
 import { addToQueue } from '../data/actions.js';
 import { emptyP, savePatient, mobileDigits, MOBILE } from '../logic/validation.js';
 import { packForm } from '../logic/handoff.js';
@@ -24,7 +24,7 @@ export default function Kiosk({ qr }) {
   const queue = (pid, name, link) => {
     const r = update((d) => addToQueue(d, pid, qr ? 'QR' : 'Tablet'));
     const token = r.token || tq(db).find((x) => x.pid === pid && x.status !== 'done')?.token || '–';
-    setK({ step: 'done', token, name: name.split(' ')[0], link });
+    setK({ step: 'done', token, name: name.split(' ')[0], link, already: !r.ok });
     window.scrollTo(0, 0);
   };
   if (k.step === 'start') return (
@@ -59,11 +59,11 @@ export default function Kiosk({ qr }) {
   );
   return (
     <div className="kiosk kdone"><p className="sub">Your token number</p><div className="ktok" data-testid="token">{k.token}</div>
-      <h1 style={{ fontSize: 28 }}>Please take a seat, {k.name}</h1><p className="sub">The doctor will call you in turn.{qr ? ' You can close this page now.' : ''}</p>
+      <h1 style={{ fontSize: 28 }}>{k.already ? `You are already checked in, ${k.name}` : `Please take a seat, ${k.name}`}</h1><p className="sub">{k.already ? 'This is your token. ' : ''}The doctor will call you in turn.{qr ? ' You can close this page now.' : ''}</p>
       {!qr && <button type="button" className="btn lg" style={{ marginTop: 18 }} onClick={restart}>Next patient</button>}
       {qr && k.link && <div className="panel" style={{ marginTop: 22, textAlign: 'left' }}>
         <p className="sm" style={{ margin: '0 0 10px' }}><b>Filled this on your own phone?</b> Send it to reception so they have your details at the desk.</p>
-        <a className="btn wa" target="_blank" rel="noopener noreferrer" href={`https://wa.me/91${db.clinic.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Patient form from ${k.name}: ${k.link}`)}`}>Send my form on WhatsApp</a>
+        <a className="btn wa" href={waUrl(db.clinic.mobile || db.clinic.phone, `Patient form from ${k.name}: ${k.link}`)} {...linkTarget('wa.me')}>Send my form on WhatsApp</a>
       </div>}{exit}
     </div>
   );

@@ -18,7 +18,9 @@ export const labToSend = (db) => db.labOrders.filter((o) => o.status === 'new');
 // told yesterday or earlier and still not collected: chase the lab
 export const labNotCollected = (db) => db.labOrders.filter((o) => o.status === 'called' && o.calledLabOn < today());
 export const labOverdue = (db) => db.labOrders.filter((o) => atLab(o) && o.expected && o.expected < today());
-export const fittingBooked = (db, o) => db.appointments.find((a) => a.pid === o.pid && a.status === 'booked' && a.date >= today());
+// the fitting booking for this item: same patient, and the reason names the item (e.g. "PFM crown 46 fitting")
+export const isFittingFor = (a, o) => a.pid === o.pid && (a.reason || '').toLowerCase().includes(o.name.toLowerCase());
+export const fittingBooked = (db, o) => db.appointments.find((a) => a.status === 'booked' && a.date >= today() && isFittingFor(a, o));
 // Arrived, and reception still has to ring: either to say it has come (they may want an earlier slot)
 // or because no fitting is booked. Not while the patient is already in today's queue.
 export const labToCall = (db) => db.labOrders.filter((o) => o.status === 'arrived' && (!o.calledOn || !fittingBooked(db, o)) && !db.queue.some((q) => q.pid === o.pid && q.date === today() && q.status !== 'done'));

@@ -196,7 +196,7 @@ test('mistakes can be undone: the doctor takes a visit back, reception reopens a
 });
 
 test('a form filled on the patient’s own phone reaches the desk through a WhatsApp link', async ({ browser }) => {
-  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36' })).newPage();
   await fresh(phone, '/#/form');
   await phone.getByLabel('Full name').fill('Anbu Selvan'); await phone.getByRole('radio', { name: 'Male', exact: true }).click();
   await phone.getByLabel('Age').fill('34'); await phone.getByLabel('Address').fill('12, Main Road, Selaiyur'); await phone.getByLabel('Mobile number').fill('9876543210');
@@ -205,7 +205,7 @@ test('a form filled on the patient’s own phone reaches the desk through a What
   await sign(phone);
   await phone.getByRole('button', { name: 'Submit' }).click();
   const wa = phone.getByRole('link', { name: 'Send my form on WhatsApp' });
-  await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/918687888934\?text=/);
+  await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/919884242784\?text=/); // on a phone: the WhatsApp app, to the clinic's mobile
   const link = decodeURIComponent((await wa.getAttribute('href')).split('text=')[1]).split(': ')[1];
   await phone.context().close();
 

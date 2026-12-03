@@ -3,7 +3,7 @@ import ToothChart from '../components/ToothChart.jsx';
 import { Head, FormCard, SheetTable, VisitsList } from '../components/PatientBits.jsx';
 import { RecordPrint } from '../components/Prints.jsx';
 import { useDb, useUi, setUi, run, go } from '../data/store.js';
-import { P, waLink, dueMsg } from '../data/selectors.js';
+import { P, waLink, dueMsg, linkTarget } from '../data/selectors.js';
 import { addToQueue, payDue, deletePayment } from '../data/actions.js';
 import { bal } from '../logic/balance.js';
 import { inr } from '../logic/format.js';
@@ -35,7 +35,7 @@ export default function PatientRecord({ id }) {
             <input type="number" min="1" placeholder="₹ amount" aria-label="Amount to collect" style={{ width: 120 }} step="1" inputMode="numeric" value={amount} onChange={(e) => setAmt(e.target.value)} />
             <select aria-label="Payment mode" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
             <button type="button" className="btn sm primary" onClick={() => { if (run((d) => payDue(d, p.id, amount, mode)).ok) setAmt(null); }}>Collect</button>
-            {p.mobile && <a className="btn sm wa" target="_blank" rel="noopener noreferrer" href={waLink(p, dueMsg(db, p))}>Remind</a>}
+            {p.mobile && <a className="btn sm wa" href={waLink(p, dueMsg(db, p))} {...linkTarget(waLink(p, ''))}>Remind</a>}
           </div>
         )}
       </div>

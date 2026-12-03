@@ -2,14 +2,14 @@
 import { today, nowT, fmtD, addDays, sum, uid, inr } from '../logic/format.js';
 import { bal, priceApprovals } from '../logic/balance.js';
 import { markBooked } from '../logic/followups.js';
-import { createLabOrder, labDue, labText, atLab } from '../logic/lab.js';
+import { createLabOrder, labDue, labText, atLab, isFittingFor } from '../logic/lab.js';
 import { emptyP, allocReg, validateBooking } from '../logic/validation.js';
 import { P, SV, svByName, tq, curQ, SLOT_TAKEN } from './selectors.js';
-import { DOCTOR, SLOTS } from './constants.js';
+import { DOCTOR, slotsFor } from './constants.js';
 
 const GONE = { ok: false, msg: 'That was changed on another screen. Please check and try again.' };
 // First slot nobody has on that day (and, for today, that has not passed).
-export const firstFree = (db, date) => { const taken = SLOT_TAKEN(db, date); return SLOTS.find((s) => !taken.has(s) && (date !== today() || s > nowT())) || SLOTS[0]; };
+export const firstFree = (db, date) => { const taken = SLOT_TAKEN(db, date); const s = slotsFor(date); return s.find((x) => !taken.has(x) && (date !== today() || x > nowT())) || s[0]; };
 
 export function addToQueue(db, pid, source, apptId) {
   const t = today(), p = P(db, pid);
@@ -29,7 +29,7 @@ export function bookAppt(db, pid, date, time, reason) {
   db.appointments.push({ id, pid, date, time, reason, status: 'booked' });
   markBooked(db, pid);
   // booking a patient whose lab work is already in means they have been told
-  db.labOrders.forEach((o) => { if (o.pid === pid && o.status === 'arrived') o.calledOn = today(); });
+  db.labOrders.forEach((o) => { if (o.status === 'arrived' && isFittingFor({ pid, reason }, o)) o.calledOn = today(); });
   return { ok: true, id, msg: `Booked ${P(db, pid).name} at ${time} on ${fmtD(date)}` };
 }
 
@@ -80,7 +80,7 @@ export function handOver(db, d) {
   let c = db.cases.find((x) => x.id === d.caseId);
   // everything needed to take the visit back if the doctor handed over by mistake
   const undo = { items: [], created: [], lab: [], fitted: [], sat: [], newCase: !c, caseStatus: c?.status };
-  if (!c) { const f = recs[0]; c = { id: 'c' + uid(), pid: p0.id, cat: SV(db, f.svcId)?.cat || p0.cat, title: f.name.replace(' package', '') + (f.teeth ? ' – ' + f.teeth : ''), status: 'open', opened: today(), sittings: 1, items: [], ortho: /package/.test(f.name) }; db.cases.push(c); }
+  if (!c) { const f = recs.find((r) => !/^(Consultation|IOPA X-ray|OPG|Review)$/.test(r.name.trim())) || recs[0]; c = { id: 'c' + uid(), pid: p0.id, cat: SV(db, f.svcId)?.cat || p0.cat, title: f.name.replace(' package', '') + (f.teeth ? ' – ' + f.teeth : ''), status: 'open', opened: today(), sittings: 1, items: [], ortho: /package/.test(f.name) }; db.cases.push(c); }
   const ch = (db.charts[d.pid] = db.charts[d.pid] || {}), done = [];
   recs.forEach((r) => {
     let s = r.svcId && r.svcId !== 'other' ? SV(db, r.svcId) : svByName(db, r.name.trim());
@@ -211,6 +211,15 @@ export function deletePayment(db, id) {
   return { ok: true, msg: `Payment of ${inr(x.amount)} removed` };
 }
 
+// Queue entries from earlier days that never finished (patient left, or the visit was never handed over).
+export function clearLeftOver(db) {
+  const left = db.queue.filter((x) => x.date < today() && (x.status === 'in' || x.status === 'waiting'));
+  left.forEach((x) => { x.status = 'left'; });
+  return { ok: true, msg: `${left.length} unfinished visit${left.length === 1 ? '' : 's'} from earlier days cleared` };
+}
+// Tomorrow's booking: the WhatsApp reminder was sent.
+export const markReminded = (db, id) => { const a = db.appointments.find((x) => x.id === id); if (a) a.remindedOn = today(); return { ok: !!a }; };
+
 // A waiting patient who left, or was added by mistake.
 export function removeFromQueue(db, qid) {
   const q = db.queue.find((x) => x.id === qid);
@@ -231,7 +240,7 @@ export function cancelBooking(db, id) {
   const a = db.appointments.find((x) => x.id === id);
   if (!a || a.status !== 'booked') return GONE;
   a.status = 'cancelled';
-  db.labOrders.forEach((o) => { if (o.pid === a.pid && o.status === 'arrived') o.calledOn = ''; }); // needs ringing again
+  db.labOrders.forEach((o) => { if (o.status === 'arrived' && isFittingFor(a, o)) o.calledOn = ''; }); // the fitting fell through: ring again
   return { ok: true, msg: `Booking cancelled · ${P(db, a.pid).name}, ${a.time} on ${fmtD(a.date)}` };
 }
 

@@ -6,7 +6,7 @@ import { submitBooking, firstFree } from '../data/actions.js';
 import { SLOT_TAKEN, findPatients, procOf } from '../data/selectors.js';
 import { validateBooking, mobileDigits } from '../logic/validation.js';
 import { today, addDays } from '../logic/format.js';
-import { SLOTS } from '../data/constants.js';
+import { slotsFor } from '../data/constants.js';
 
 // Book or move an appointment. Open with setUi({ book: { pid?, reason?, resched?, date? } }).
 export default function BookModal() {
@@ -46,7 +46,7 @@ export default function BookModal() {
         )}
         <div className="fgrid3">
           <Field label="Date" error={E.d}><input type="date" value={f.date} min={today()} onChange={(e) => setDate(e.target.value)} required /></Field>
-          <Field label="Time"><select className="slots" value={f.time} onChange={(e) => set('time', e.target.value)}>{SLOTS.map((s) => { const who = s !== old?.time || f.date !== old?.date ? taken.get(s) : null; return <option key={s} value={s} disabled={!!who || past(s)}>{s}{who ? ` · ${who}` : past(s) ? ' · passed' : ''}</option>; })}</select></Field>
+          <Field label="Time"><select className="slots" value={f.time} onChange={(e) => set('time', e.target.value)}>{[...new Set([...slotsFor(f.date), ...(old && f.date === old.date ? [old.time] : [])])].sort().map((s) => { const who = s !== old?.time || f.date !== old?.date ? taken.get(s) : null; return <option key={s} value={s} disabled={!!who || past(s)}>{s}{who ? ` · ${who}` : past(s) ? ' · passed' : ''}</option>; })}</select></Field>
           <Field label="Reason"><input value={f.reason} list="dl-reason" placeholder="e.g. Review" onChange={(e) => set('reason', e.target.value)} /></Field>
           <datalist id="dl-reason">{['Review', 'Consultation', ...db.services.filter((s) => s.active).map((s) => s.name)].map((x) => <option key={x} value={x} />)}</datalist>
         </div>

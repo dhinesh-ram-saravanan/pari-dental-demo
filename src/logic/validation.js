@@ -9,7 +9,7 @@ export const digits = (v, max = 10) => String(v ?? '').replace(/\D/g, '').slice(
 
 // Mobile numbers: also drops a pasted or autofilled +91 / leading 0 before keeping 10 digits.
 export const mobileDigits = (v) => {
-  let d = String(v ?? '').replace(/\D/g, '');
+  let d = String(v ?? '').replace(/\D/g, '').replace(/^00(?=91)/, '');
   if (d.length > 10 && d.startsWith('91')) d = d.slice(2);
   if (d.length > 10 && d.startsWith('0')) d = d.slice(1);
   return d.slice(0, 10);

@@ -1,18 +1,20 @@
 import { sum } from './format.js';
 
 export const paidOf = (db, pid) => sum(db.payments.filter((x) => x.pid === pid), (x) => x.amount);
-export const billedOf = (db, pid) => sum(db.visits.filter((v) => v.pid === pid), (v) => v.total);
+// A visit is charged when reception saves the checkout; until then (stage "checkout") it is not owed yet.
+const billed = (v) => v.stage !== 'checkout';
+export const billedOf = (db, pid) => sum(db.visits.filter((v) => v.pid === pid && billed(v)), (v) => v.total);
 export const bal = (db, pid) => billedOf(db, pid) - paidOf(db, pid);
 // What the patient owed before this visit was charged.
-export const balBefore = (db, pid, visitId) => bal(db, pid) - sum(db.visits.filter((v) => v.id === visitId), (v) => v.total);
+export const balBefore = (db, pid, visitId) => bal(db, pid) - sum(db.visits.filter((v) => v.id === visitId && billed(v)), (v) => v.total);
 // Balance as at the end of a given day.
 export const balOn = (db, pid, day) =>
-  sum(db.visits.filter((v) => v.pid === pid && v.date <= day), (v) => v.total) -
+  sum(db.visits.filter((v) => v.pid === pid && v.date <= day && billed(v)), (v) => v.total) -
   sum(db.payments.filter((x) => x.pid === pid && x.date <= day), (x) => x.amount);
 // All balances in one pass (the per-patient functions above are too slow for a few thousand imported patients).
 export function balances(db) {
   const m = {};
-  db.visits.forEach((v) => { m[v.pid] = (m[v.pid] || 0) + (+v.total || 0); });
+  db.visits.forEach((v) => { if (billed(v)) m[v.pid] = (m[v.pid] || 0) + (+v.total || 0); });
   db.payments.forEach((x) => { m[x.pid] = (m[x.pid] || 0) - x.amount; });
   return m;
 }
@@ -24,7 +26,7 @@ const svcText = (v) => v.services.map((s) => (s.teeth?.length ? s.teeth.join(', 
 // The paper record sheet: Date · Treatment record · Payment · Balance, with a running balance.
 export function sheetRows(db, pid, extra) {
   const rows = [];
-  db.visits.filter((v) => v.pid === pid && (!extra || v.id !== extra.skipVisit)).forEach((v) =>
+  db.visits.filter((v) => v.pid === pid && billed(v) && (!extra || v.id !== extra.skipVisit)).forEach((v) =>
     rows.push({ id: v.id, date: v.date, text: svcText(v) || 'Visit', charge: v.total, paid: sum(db.payments.filter((x) => x.visitId === v.id), (x) => x.amount) }));
   db.payments.filter((x) => x.pid === pid && !x.visitId).forEach((x) =>
     rows.push({ id: x.id, date: x.date, text: `Payment towards balance (${x.mode})`, charge: 0, paid: x.amount }));

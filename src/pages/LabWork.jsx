@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Menu from '../components/Menu.jsx';
+import { PatientName } from '../components/PatientBits.jsx';
 import Modal from '../components/Modal.jsx';
 import { Field } from '../components/controls.jsx';
 import { useDb, setUi, run, go } from '../data/store.js';
@@ -10,7 +11,8 @@ import { today, addDays, fmtS } from '../logic/format.js';
 const dm = (d) => fmtS(d).slice(0, 5);
 
 function Details({ db, o, onClose }) {
-  const [f, setF] = useState({ lab: o.lab, expected: o.expected, cost: o.cost ?? '' }), set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const last = [...db.labOrders].reverse().find((x) => x.id !== o.id && x.svcId === o.svcId && x.cost && (!o.lab || x.lab === o.lab));
+  const [f, setF] = useState({ lab: o.lab, expected: o.expected, cost: o.cost || (o.expenseId ? '' : last?.cost ?? '') }), set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const labs = [...new Set(db.labOrders.map((x) => x.lab).filter(Boolean))];
   return (
     <Modal title={`${labText(o)} · ${P(db, o.pid).name}`} onClose={onClose}>
@@ -71,7 +73,7 @@ export default function LabWork() {
     return (
       <li className="fd" key={o.id} data-lab={o.status}>
         <span className={'tm' + (late.has(o.id) ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
-        <span className="who2"><b>{p.name}</b> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}</span>
+        <span className="who2"><PatientName p={p} /> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}</span>
           <span className="labtrail" aria-label="Progress">{labTrail(db, o).map(([l, d, done]) => <span key={l} className={done ? 'done' : ''}>{done ? '✓ ' : ''}{l}{d ? ' ' + dm(d) : ''}</span>)}</span>
         </span>
         <span className="st" />

@@ -4,8 +4,9 @@ import Modal from '../components/Modal.jsx';
 import { Segmented } from '../components/controls.jsx';
 import { Head, FormCard, SheetTable, VisitsList } from '../components/PatientBits.jsx';
 import { useDb, useUi, setUi, run, update, toast, go } from '../data/store.js';
-import { P, SV, svByName, tq, curQ, todayRows, alertsOf, openCases, procOf, pendingAppr, itemText } from '../data/selectors.js';
-import { handOver, takeBack } from '../data/actions.js';
+import { P, SV, svByName, tq, curQ, todayRows, alertsOf, openCases, procOf, pendingAppr, itemText, waLink, linkTarget, dueMsg } from '../data/selectors.js';
+import { bal } from '../logic/balance.js';
+import { handOver, takeBack, addToQueue } from '../data/actions.js';
 import { labFor, labText } from '../logic/lab.js';
 import { RxPrint } from '../components/Prints.jsx';
 import { ageOf } from '../logic/age.js';
@@ -26,15 +27,23 @@ function newDraft(db, cur) {
   const oc = openCases(db, cur.pid), here = labFor(db, cur.pid).find((o) => o.status === 'arrived');
   // what this visit is for: lab work that has arrived, else a treatment already started (next sitting), else the next planned item
   const all = oc.flatMap((c) => c.items), nx = (here && all.find((x) => x.id === here.itemId && !x.done)) || all.find((x) => !x.done && x.sittings) || oc[0]?.items.find((x) => !x.done);
-  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: oc[0]?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13, ...(nx ? { caseId: oc.find((c) => c.items.includes(nx)).id } : {}), recs: [nx ? recFromItem(db, nx, cur.pid) : blankRec()] };
+  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: oc[0]?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13, ...(nx ? { caseId: oc.find((c) => c.items.includes(nx)).id } : {}), recs: nx ? [nx, ...(oc.find((c) => c.items.includes(nx))?.items.filter((x) => x !== nx && !x.done && x.sittings) || [])].map((x) => recFromItem(db, x, cur.pid)) : [blankRec()] };
 }
 
 // The patient card as a sheet: form, record sheet, open plan, chart. Also used by the front-desk search.
 export function Peek({ db, pid, onClose }) {
-  const p = P(db, pid);
+  const p = P(db, pid), rec = useUi().role === 'reception';
   if (!p) return null; // removed on another screen
+  const b = bal(db, pid), queued = tq(db).some((x) => x.pid === pid && x.status !== 'done');
   return (
     <Modal title={`${p.title} ${p.name}`} onClose={onClose} maxWidth={760}>
+      <div className="row-actions" style={{ margin: '-4px 0 12px' }}>
+        <button type="button" className="btn sm" onClick={() => { onClose(); go('/patients/' + p.id); }}>Open full record</button>
+        {rec && <button type="button" className="btn sm" onClick={() => setUi({ peek: null, book: { pid: p.id } })}>Book</button>}
+        {rec && !queued && <button type="button" className="btn sm primary" onClick={() => { if (run((x) => addToQueue(x, p.id, 'Walk-in')).ok) onClose(); }}>Add to today</button>}
+        {rec && b > 0 && p.mobile && <a className="btn sm wa" href={waLink(p, dueMsg(db, p))} {...linkTarget(waLink(p, ''))}>Remind about {inr(b)} due</a>}
+        {p.mobile && <a className="btn sm ghost" href={'tel:+91' + p.mobile}>Call {p.mobile}</a>}
+      </div>
       <FormCard p={p} />
       <div className="sec">Date · Treatment record · Payment · Balance</div><SheetTable db={db} pid={pid} />
       <div className="sec">Treatment plan</div>
@@ -178,7 +187,6 @@ export default function Doctor() {
   useEffect(() => { if (cur && !d) setUi({ doc: newDraft(db, cur) }); }, [cur, d, db]);
   const rows = todayRows(db), wait = rows.filter((r) => r.st === 'waiting').sort((a, b) => a.token - b.token), come = rows.filter((r) => r.st === 'notyet');
   const seen = tq(db).filter((x) => x.status === 'done' || x.status === 'checkout').length;
-  const peek = ui.peek && <Peek db={db} pid={ui.peek} onClose={() => setUi({ peek: null })} />;
 
   if (cur) return (
     <>
@@ -190,7 +198,6 @@ export default function Doctor() {
           <p className="sm muted">Seen today: {seen}</p>
         </aside>
       </div>
-      {peek}
     </>
   );
 
@@ -241,7 +248,6 @@ export default function Doctor() {
         <p key={x.id} className="sm muted" style={{ margin: '0 0 6px' }}>Handed over to reception: <b style={{ color: 'var(--ink)' }}>{P(db, x.pid).name}</b>. <button type="button" className="linkbtn" onClick={() => { const r = run((dd) => takeBack(dd, x.id)); if (r.ok) setUi({ doc: r.draft }); }}>Take back to correct</button></p>
       ))}
       {group('Waiting', 'waiting', 'No one is waiting.')}{group('Still to come', 'notyet', 'No more appointments today.')}
-      {peek}
     </div>
   );
 }

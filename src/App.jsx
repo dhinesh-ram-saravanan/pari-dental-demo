@@ -18,6 +18,7 @@ import { Reports, ReportEdit } from './pages/Reports.jsx';
 import Team from './pages/Team.jsx';
 import Clinic from './pages/Clinic.jsx';
 import QrModal from './pages/QrModal.jsx';
+import { Peek } from './pages/Doctor.jsx';
 import BookModal from './pages/BookModal.jsx';
 import CheckoutSheet from './pages/CheckoutSheet.jsx';
 
@@ -91,6 +92,8 @@ function Sidebar({ route }) {
   );
 }
 
+function PeekHost() { const db = useDb(), ui = useUi(); return <Peek db={db} pid={ui.peek} onClose={() => setUi({ peek: null })} />; }
+
 export default function App() {
   const ui = useUi(), route = useRoute();
   const kiosk = route === '/form' || route === '/tablet';
@@ -118,7 +121,7 @@ export default function App() {
       {!kiosk && <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('#main h1')?.focus(); }}>Skip to content</a>}
       <div className={'app' + (kiosk ? ' kiosk bare' : '')}>
         {kiosk ? <aside id="side" hidden /> : <Sidebar route={route} />}
-        <main id="main"><ErrorBoundary route={route}>{kiosk ? <Kiosk qr={route === '/form'} /> : view}{ui.qr && <QrModal />}{ui.book && <BookModal />}{ui.co && <CheckoutSheet />}</ErrorBoundary></main>
+        <main id="main"><ErrorBoundary route={route}>{kiosk ? <Kiosk qr={route === '/form'} /> : view}{ui.qr && <QrModal />}{ui.peek && !kiosk && <PeekHost />}{ui.book && <BookModal />}{ui.co && <CheckoutSheet />}</ErrorBoundary></main>
       </div>
       <div id="print">{ui.print}</div>
       <div className={'toast' + (ui.toast ? ' show' : '')} id="toast" role="status" aria-live="polite">{ui.toast}</div>

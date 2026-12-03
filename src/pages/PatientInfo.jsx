@@ -17,7 +17,7 @@ const loadXlsx = () => import('xlsx');
 async function exportXL(db) {
   const XLSX = await loadXlsx();
   const rows = exportRows(db), ws = XLSX.utils.json_to_sheet(rows, { header: XCOLS });
-  ws['!cols'] = [8, 10, 26, 34, 14, 40, 6, 5, 10].map((wch) => ({ wch }));
+  ws['!cols'] = [8, 10, 26, 34, 14, 40, 6, 5, 5, 6, 6, 10].map((wch) => ({ wch }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Patients');
   XLSX.writeFile(wb, `Pari-patients-${today()}.xlsx`);

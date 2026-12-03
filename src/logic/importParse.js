@@ -33,6 +33,7 @@ export function parseSheet(rows, existing = []) {
     const owner = known.get(+reg);
     if (name && owner && owner.toLowerCase() !== name.toLowerCase()) issues.push(`Reg No. ${+reg} already belongs to ${owner}`);
     let mob = String(r[4] ?? '').replace(/\D/g, ''), land = '';
+    if (mob.startsWith('0091')) mob = mob.slice(2);
     if (mob.length === 12 && mob.startsWith('91')) mob = mob.slice(2);
     if (mob && !MOBILE.test(mob)) {
       if (/^0\d{9,10}$/.test(mob)) { land = mob; warn.push(`“${r[4]}” is a landline, saved as office phone`); } else warn.push(`Mobile “${r[4]}” is not 10 digits, left blank`);
@@ -78,5 +79,5 @@ export const lastTreatment = (db, p) => {
 
 // Same columns as the clinic's sheet; dates as dd/mm/yyyy.
 export const exportRows = (db) => [...db.patients].sort((a, b) => a.reg - b.reg).map((p) => ({
-  'Reg No.': p.reg, Date: p.created ? dmy(p.created) : '', Name: p.name, Treatment: lastTreatment(db, p), 'Mobile Number': p.mobile || '', Address: p.address || '', Age: ageOf(p) ?? '', Sex: p.sex || '', DOB: p.dob ? dmy(p.dob) : '',
+  'Reg No.': p.reg, Date: p.created ? dmy(p.created) : '', Name: p.name, Treatment: lastTreatment(db, p), 'Mobile Number': p.mobile || '', Address: p.address || '', Age: ageOf(p) ?? '', Sex: p.sex || '', Day: p.dob ? +p.dob.slice(8) : '', Month: p.dob ? +p.dob.slice(5, 7) : '', Year: p.dob ? +p.dob.slice(0, 4) : '', DOB: p.dob ? dmy(p.dob) : '',
 }));

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Menu from './Menu.jsx';
 import { useDb, update, toast } from '../data/store.js';
-import { noteVisible } from '../data/selectors.js';
+import { noteVisible, linkTarget } from '../data/selectors.js';
 import { today, addDays } from '../logic/format.js';
 
 // "Needs attention": each notice has one action, plus ⋯ → Remind me tomorrow / Dismiss.
@@ -11,7 +11,7 @@ export default function Notices({ list, title = 'Needs attention', cap = 99, onA
   const vis = list.filter((n) => n.nodismiss || noteVisible(db, n.k)), hidden = list.length - vis.length;
   if (!vis.length && !hidden) return null;
   const btn = (a, ghost) => a && (a.href
-    ? <a className="btn sm" href={a.href} target="_blank" rel="noopener noreferrer">{a.label}</a>
+    ? <a className="btn sm" href={a.href} {...linkTarget(a.href)}>{a.label}</a>
     : <button type="button" className={'btn sm' + (ghost ? ' ghost' : '')} onClick={() => onAct(a)}>{a.label}</button>);
   return (
     <section className="notices" aria-label={title}>

@@ -11,12 +11,14 @@ import { callLists, markCalled, moveBack, closeFU, dueFU, callEntries, callsDue,
 import { navCounts } from '../src/data/selectors.js';
 import { invStatus, invQty, useStock as takeStock, stockIn } from '../src/logic/inventory.js';
 import { kpiNumbers, kpis } from '../src/logic/kpi.js';
+import { slotsFor } from '../src/data/constants.js';
 import { addToQueue, bookAppt, submitBooking, sendIn, handOver, coInit, checkout, payDue, decideApproval, cancelBooking, removeFromQueue, backToWaiting, firstFree } from '../src/data/actions.js';
-import { curQ, tq, nextWaiting, registerRows, findPatients, frontNotices } from '../src/data/selectors.js';
+import { curQ, tq, nextWaiting, registerRows, findPatients, frontNotices, todayRows } from '../src/data/selectors.js';
 import { labFor, labToCall, labOverdue, markArrived, setLabDetails, cancelLab, labItemErrors, addLabItem, labDue, advanceLab, backLab, labToSend, labNotCollected, labTrail, atLab } from '../src/logic/lab.js';
 import { repDefaults, reportVisits } from '../src/logic/report.js';
 import { packForm, unpackForm } from '../src/logic/handoff.js';
-import { takeBack, reopenCheckout, deletePayment } from '../src/data/actions.js';
+import { takeBack, reopenCheckout, deletePayment, clearLeftOver, markReminded } from '../src/data/actions.js';
+import { waUrl, linkTarget } from '../src/data/selectors.js';
 import { MED } from '../src/data/constants.js';
 import { stockInErrors } from '../src/logic/validation.js';
 
@@ -209,7 +211,11 @@ describe('Excel import', () => {
   it('exports the same columns with dd/mm/yyyy dates', () => {
     applyImport(db, parsed());
     const rows = exportRows(db);
-    expect(Object.keys(rows[0])).toEqual(['Reg No.', 'Date', 'Name', 'Treatment', 'Mobile Number', 'Address', 'Age', 'Sex', 'DOB']);
+    expect(Object.keys(rows[0])).toEqual(['Reg No.', 'Date', 'Name', 'Treatment', 'Mobile Number', 'Address', 'Age', 'Sex', 'Day', 'Month', 'Year', 'DOB']);
+    // round trip: what the app exports, the app imports back with every date of birth intact
+    const back = parseSheet([Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]);
+    const p1 = db.patients.find((p) => p.reg === 6001);
+    expect(back.find((r) => r.reg === 6001)).toMatchObject({ dob: p1.dob, name: p1.name, mobile: p1.mobile });
     expect(rows[0]).toMatchObject({ 'Reg No.': 5826, Date: '10/12/2025', Treatment: 'Scaling', DOB: '12/05/1996' });
     expect(rows.find((r) => r['Reg No.'] === 5827).DOB).toBe('');
   });
@@ -263,9 +269,9 @@ describe('audit fixes', () => {
   });
   it('offers the first free slot', () => {
     const day = addDays(t, 50);
-    expect(firstFree(db, day)).toBe('09:00');
-    bookAppt(db, 'p5', day, '09:00', ''); bookAppt(db, 'p6', day, '09:30', '');
-    expect(firstFree(db, day)).toBe('10:00');
+    expect(firstFree(db, day)).toBe('10:00'); // clinic opens at 10
+    bookAppt(db, 'p5', day, '10:00', ''); bookAppt(db, 'p6', day, '10:30', '');
+    expect(firstFree(db, day)).toBe('11:00');
     expect(coInit(db, tq(db).find((q) => q.status === 'checkout').id).time).toBe(firstFree(db, addDays(t, 7)));
   });
   it('a re-submitted form updates the record and goes back to "to check"', () => {
@@ -594,6 +600,83 @@ describe('corrections from the clinic', () => {
   });
 });
 
+describe('audit fixes, round 2', () => {
+  it('the call list leaves out anyone already booked ahead or waiting today', () => {
+    const { toCall, called } = callEntries(db), all = [...toCall, ...called];
+    const today_ = new Set(tq(db).filter((q) => q.status !== 'done').map((q) => q.pid));
+    const ahead = new Set(db.appointments.filter((a) => a.status === 'booked' && a.date >= t).map((a) => a.pid));
+    expect(all.filter((e) => e.kind !== 'lab' && (today_.has(e.pid) || ahead.has(e.pid)))).toEqual([]);
+    expect(kpiNumbers(db).followUpsDue).toBe(callsDue(db).length); // Overview and Calendar agree
+  });
+  it('only a booking for the fitting itself counts as the fitting', () => {
+    const o = db.labOrders.find((x) => x.status === 'arrived');
+    bookAppt(db, o.pid, addDays(t, 20), '10:00', 'Scaling & polishing');
+    expect(callEntries(db).toCall.some((e) => e.kind === 'lab' && e.id === o.id)).toBe(true); // still to be told
+    bookAppt(db, o.pid, addDays(t, 21), '10:00', `${o.name} ${o.teeth.join(',')} fitting`);
+    const l = callEntries(db);
+    expect([...l.toCall, ...l.called].some((e) => e.id === o.id)).toBe(false);
+  });
+  it('a fitting visit also brings the treatment under way as its next sitting', () => {
+    const crown = db.services.find((s) => s.name === 'PFM crown'), rct = db.services.find((s) => s.name === 'RCT – molar'), cur = curQ(db);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [
+      { svcId: '', name: 'Consultation', teeth: '', price: '200' },
+      { svcId: crown.id, name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' },
+      { svcId: rct.id, name: 'RCT – molar', teeth: '46', price: '5000', when: 'sitting' }], close: false });
+    const c = db.cases.at(-1);
+    expect(c.title).toBe('PFM crown – 36'); // named after the main treatment, not "Consultation"
+    checkout(db, { ...coInit(db, cur.id), paid: '0', nextMode: 'none' });
+    markArrived(db, labFor(db, cur.pid)[0].id);
+    expect(todayRows(db).find((r) => r.pid === cur.pid).reason).toMatch(/Consultation, PFM crown 36 \(measurement taken\), RCT – molar 46 \(sitting 1\)/);
+    addToQueue(db, cur.pid, 'Walk-in');
+    expect(todayRows(db).find((r) => r.pid === cur.pid && r.st === 'waiting').reason).toBe('PFM crown 36 fitting');
+  });
+  it('the tablet tells someone already checked in, and 0091 numbers are cleaned', () => {
+    expect(addToQueue(db, 'p1', 'Tablet').ok).toBe(false);
+    expect(mobileDigits('0091 98765 43210')).toBe('9876543210');
+    expect(parseSheet([[7001, '', 'A B', '', '0091 98765 43210']])[0].mobile).toBe('9876543210');
+  });
+  it('time slots follow clinic hours, with Sunday mornings only', () => {
+    expect(slotsFor('2026-12-07')[0]).toBe('10:00'); // Monday
+    expect(slotsFor('2026-12-07')).toContain('21:00');
+    expect(slotsFor('2026-12-07')).not.toContain('13:00');
+    expect(slotsFor('2026-12-07')).not.toContain('16:00');
+    expect(slotsFor('2026-12-07')).toContain('16:30');
+    expect(slotsFor('2026-12-06').at(-1)).toBe('12:30'); // Sunday
+  });
+  it('a visit is not owed until reception saves the checkout', () => {
+    const cur = curQ(db), before = bal(db, cur.pid), dues = kpiNumbers(db).dues;
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: 'Consultation', teeth: '', price: '200' }] });
+    expect([bal(db, cur.pid), kpiNumbers(db).dues]).toEqual([before, dues]);
+    checkout(db, { ...coInit(db, cur.id), paid: '0' });
+    expect(bal(db, cur.pid)).toBe(before + 200);
+  });
+});
+
+describe('contact and housekeeping', () => {
+  it('WhatsApp on a PC goes straight to the chat in WhatsApp Web, in one named tab', () => {
+    expect(waUrl('98400 12345', 'Hi & bye')).toBe('https://web.whatsapp.com/send?phone=919840012345&text=Hi%20%26%20bye');
+    expect(waUrl('+91 98400 12345', 'x')).toContain('phone=919840012345&');
+    expect(linkTarget(waUrl('9840012345', 'x'))).toEqual({ target: 'pari-whatsapp' });
+    expect(linkTarget('https://example.com')).toEqual({ target: '_blank', rel: 'noopener noreferrer' });
+    expect(linkTarget('tel:+919840012345')).toEqual({});
+  });
+  it('unfinished visits from an earlier day are raised and can be cleared', () => {
+    const y = addDays(t, -1), q = tq(db).find((x) => x.status === 'in'); q.date = y;
+    expect(curQ(db)).toBeUndefined(); // does not block today's chair
+    expect(frontNotices(db).find((n) => n.k.startsWith('left:')).text).toMatch(/Lakshmi Ramesh \(was with the doctor/);
+    expect(clearLeftOver(db).msg).toMatch(/1 unfinished visit from earlier days cleared/);
+    expect(q.status).toBe('left');
+    expect(frontNotices(db).some((n) => n.k.startsWith('left:'))).toBe(false);
+  });
+  it('a reminder sent for tomorrow is recorded and leaves the count', () => {
+    const tm = db.appointments.filter((a) => a.date === addDays(t, 1) && a.status === 'booked');
+    const note = () => frontNotices(db).find((n) => n.k.startsWith('tmr:'));
+    expect(note().text).toMatch(new RegExp(`^${tm.length} of ${tm.length} booked for tomorrow not reminded yet`));
+    tm.forEach((a) => markReminded(db, a.id));
+    expect(note()).toBeUndefined();
+  });
+});
+
 describe('form sent from the patient’s own phone', () => {
   it('survives the round trip through a link', () => {
     const r = { ...valid(), name: 'Anbu Selvan', med: ['Diabetes'], allergy: 'Penicillin', address: '12, காந்தி தெரு, Selaiyur', preg: false };
@@ -701,7 +784,7 @@ describe('the visit flow', () => {
     expect(checkout(db, { ...co, paid: '-10' }).ok).toBe(false);
     const r = checkout(db, { ...co, paid: '50', mode: 'Cash', nextMode: 'book', date: addDays(t, 9), time: '09:30', reason: 'Review' });
     expect(r.ok).toBe(true);
-    expect(bal(db, cur.pid)).toBe(before - 50);
+    expect(bal(db, cur.pid)).toBe(before + 200 - 50); // the ₹200 is owed only once checkout is saved
     expect(db.queue.find((x) => x.id === cur.id).status).toBe('done');
     expect(db.appointments.at(-1)).toMatchObject({ pid: cur.pid, date: addDays(t, 9), time: '09:30', status: 'booked' });
     expect(db.visits.at(-1)).toMatchObject({ fu: 'booked', stage: 'closed' });

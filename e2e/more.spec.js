@@ -128,10 +128,10 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   await dlg.getByLabel('Name').fill('Vimala R');
   await dlg.getByLabel('Mobile').fill('98410 55667');
   await expect(dlg.getByLabel('Mobile')).toHaveValue('9841055667');
-  await dlg.getByLabel('Time').selectOption('09:30');
+  await dlg.getByLabel('Time').selectOption('12:00');
   await dlg.getByLabel('Reason').fill('Tooth pain');
   await dlg.getByRole('button', { name: 'Book' }).click();
-  await expect(toast(page)).toContainText('Booked Vimala R at 09:30');
+  await expect(toast(page)).toContainText('Booked Vimala R at 12:00');
 
   // Move it, then cancel it.
   await page.getByRole('link', { name: 'Calendar' }).click();
@@ -139,10 +139,10 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   const booking = page.getByTestId('bookings').locator('li', { hasText: 'Vimala R' });
   await booking.getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Reschedule' }).click();
-  await page.getByRole('dialog', { name: 'Reschedule' }).getByLabel('Time').selectOption('20:30');
+  await page.getByRole('dialog', { name: 'Reschedule' }).getByLabel('Time').selectOption('12:30');
   await page.getByRole('button', { name: 'Move booking' }).click();
-  await expect(toast(page)).toContainText('Moved to 20:30');
-  await expect(booking).toContainText('20:30');
+  await expect(toast(page)).toContainText('Moved to 12:30');
+  await expect(booking).toContainText('12:30');
   page.once('dialog', (d) => d.accept());
   await booking.getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Cancel booking' }).click();

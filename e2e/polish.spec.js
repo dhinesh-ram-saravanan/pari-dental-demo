@@ -49,7 +49,7 @@ test('reception: search text carries into the new-patient form; title follows se
   await page.getByLabel('Find a patient').fill('98845 61200'); // spaces in the number still find her
   await expect(page.getByTestId('search-results')).toContainText('Saranya Devi');
   // clicking the result shows her card; it closes again and the search is still there
-  await page.getByRole('button', { name: 'Show Saranya Devi’s card' }).click();
+  await page.getByTestId('search-results').getByRole('button', { name: 'Show Saranya Devi’s card' }).click();
   const card = page.getByRole('dialog', { name: 'Mrs. Saranya Devi' });
   await expect(card).toContainText('Pain in lower right back tooth');
   await expect(card).toContainText('Hormonal Problems');
