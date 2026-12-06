@@ -1,0 +1,42 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { addDays, today } from '../../core/format.js';
+import { seed } from '../../core/seed.js';
+import { invQty, invStatus, stockIn, useStock as takeStock, validateStockIn } from './inventory.js';
+
+// a fresh copy of the sample clinic for every test
+let db;
+beforeEach(() => { db = seed(); });
+const t = today();
+
+describe('inventory', () => {
+  const item = (batches, min = 2) => ({ id: 'x', name: 'X', unit: 'box', cat: 'Other', min, batches: batches.map(([qty, expiry], i) => ({ id: 'b' + i, qty, expiry })) });
+  it('status: expired, out, low, expiring, ok', () => {
+    expect(invStatus(item([[5, addDays(t, -1)]]))[1]).toBe('Expired');
+    expect(invStatus(item([[0, '']]))[1]).toBe('Out of stock');
+    expect(invStatus(item([[2, '']]))[1]).toBe('Low stock');
+    expect(invStatus(item([[9, addDays(t, 30)]]))[1]).toBe('Expires soon');
+    expect(invStatus(item([[9, addDays(t, 31)]]))[1]).toBe('OK');
+    expect(invStatus(item([[9, '']]))[1]).toBe('OK');
+    expect(invStatus(item([[0, addDays(t, -9)], [9, '']]))[1]).toBe('OK'); // an empty expired batch does not count
+  });
+  it('uses the earliest expiry first and warns at the alert level', () => {
+    const it0 = item([[4, addDays(t, 200)], [3, addDays(t, 40)], [5, '']], 6), d = { inventory: [it0], invLog: [] };
+    expect(takeStock(d, 'x', 5)).toMatchObject({ ok: true, low: false });
+    expect(it0.batches.map((b) => b.qty)).toEqual([2, 0, 5]);
+    expect(takeStock(d, 'x', 1)).toMatchObject({ ok: true, low: true });
+    expect(takeStock(d, 'x', 99).ok).toBe(false);
+    expect(takeStock(d, 'x', 0).ok).toBe(false);
+    expect(invQty(it0)).toBe(6);
+    expect(d.invLog.map((l) => l.qty)).toEqual([5, 1]);
+  });
+  it('stock in validates and books the cost as an expense', () => {
+    const ok = { itemId: '', name: 'Cotton rolls', cat: 'Disposables', unit: 'pack', qty: '10', cost: '450', vendor: 'Sri', date: t, expiry: '', min: '3' };
+    expect(validateStockIn(ok)).toBe('');
+    for (const bad of [{ qty: '0' }, { qty: '1.5' }, { qty: '' }, { cost: '' }, { expiry: addDays(t, -1) }, { min: '' }, { name: ' ' }]) expect(validateStockIn({ ...ok, ...bad })).not.toBe('');
+    const n = db.expenses.length, it1 = stockIn(db, ok);
+    expect(invQty(it1)).toBe(10);
+    expect(db.expenses.length).toBe(n + 1);
+    expect(db.expenses.at(-1)).toMatchObject({ amount: 450, category: 'Consumables', item: 'Cotton rolls × 10' });
+    expect(invStatus(it1)[1]).toBe('OK');
+  });
+});

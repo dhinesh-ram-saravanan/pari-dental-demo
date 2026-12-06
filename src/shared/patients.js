@@ -1,0 +1,23 @@
+// Read-only views over the database. Every function takes the db first.
+
+export const P = (db, id) => db.patients.find((p) => p.id === id);
+export const SV = (db, id) => db.services.find((s) => s.id === id);
+export const svByName = (db, n) => db.services.find((s) => s.name === n);
+export const alertsOf = (p) => [...(p.med || []), ...(p.allergy ? ['Allergy: ' + p.allergy] : []), ...(p.preg ? ['Pregnant'] : []), ...(p.nurse ? ['Nursing'] : []), ...(p.other ? [p.other] : [])];
+export const openCases = (db, pid) => db.cases.filter((c) => c.pid === pid && c.status === 'open');
+export const caseLine = (c) => `${c.title} · ${c.ortho ? 'month ' + Math.max(1, c.items.filter((x) => x.done && x.name === 'Monthly adjustment').length + 1) : `${c.items.filter((x) => x.done).length} of ${c.items.length} done`}`;
+export const treaters = (db) => db.staff.filter((s) => s.active && (s.role === 'Doctor' || s.role === 'Junior doctor'));
+export const itemText = (x) => x.name + (x.teeth?.length ? ' ' + x.teeth.join(',') : '') + (x.step ? ` (${x.step.toLowerCase()})` : '');
+// Search by name, Reg. No. or mobile (spaces, +91 and a leading 0 are ignored).
+export function findPatients(db, text) {
+  const s = text.trim().toLowerCase(), dg = s.replace(/\D/g, '').replace(/^(91|0)(?=\d{6,})/, '');
+  if (s.length < 2) return [];
+  return db.patients.filter((p) => p.name.toLowerCase().includes(s) || (dg.length >= 2 && ((p.mobile || '').includes(dg) || String(p.reg).includes(dg))));
+}
+export const procOf = (db, pid, reason) => {
+  if (reason) return reason;
+  const lab = (db.labOrders || []).find((o) => o.pid === pid && o.status === 'arrived'); // back from the lab: here for the fitting
+  if (lab) return `${lab.name}${lab.teeth?.length ? ' ' + lab.teeth.join(',') : ''} fitting`;
+  const c = openCases(db, pid)[0], n = c && c.items.find((x) => !x.done);
+  return n ? itemText(n) : P(db, pid).complaint || 'Consultation';
+};

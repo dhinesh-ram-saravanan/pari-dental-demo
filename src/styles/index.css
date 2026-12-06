@@ -1,0 +1,8 @@
+/* Order matters: later files override earlier ones. */
+@import './base.css';        /* the prototype's look: layout, panels, tables, Linen palette */
+@import './forms.css';       /* registration form fields */
+@import './responsive.css';  /* small screens, keyboard and touch */
+@import './registers.css';   /* register printing, booking, lab pills */
+@import './theme-pari.css';  /* the Pari blue theme and its toggle */
+@import './stationery.css';  /* letterhead report and prescription pad */
+@import './lists.css';       /* lab trail, patient names that open the card */

@@ -3,5 +3,5 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  test: { include: ['tests/**/*.test.js'], environment: 'node' },
+  test: { include: ['src/**/*.test.js', 'tests/**/*.test.js'], environment: 'node' },
 });

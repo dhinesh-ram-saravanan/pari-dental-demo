@@ -1,0 +1,32 @@
+/* Clinic stationery: the report sits on the letterhead image, the prescription on the pad image.
+   Both are sized in container units (cqw), so text, spacing and picture scale together as one sheet,
+   on screen at any width and on paper at any size. */
+.rdoc.lpage.onhead{container-type:inline-size;position:relative;padding:0!important;width:100%;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rdoc.lpage.onhead .lbody{box-sizing:border-box;min-height:141.4cqw;padding:24.5cqw 11cqw 10.5cqw;font-size:1.9cqw;line-height:1.7}
+.onhead .lbody .rd-date{margin-bottom:1.4em}
+.onhead .lbody h2{font-size:1.45em;margin:0 0 .8em}
+.onhead .lbody .c{margin:0 0 .6em}
+.onhead .lbody p.body{margin:1.1em 0 2em}
+.onhead .lbody td{padding:.12em .8em}
+.onhead .lbody .tot td{padding-top:.8em}
+.onhead .lbody .sign{margin-top:4.5em}
+.onhead .lbody .sign img{max-height:4.4em}
+.preview:has(.onhead){padding:0;min-height:0;overflow:hidden}
+@page letter{size:A4;margin:0}
+/* the pad is 828 × 1280. Sized to fit A5 as well, in case that is the paper in the printer. */
+@page rx{size:135.5mm 209.6mm;margin:0}
+.rxpage{container-type:inline-size;position:relative;width:100%;max-width:135.5mm;aspect-ratio:828/1280;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rxpage>*{position:absolute;margin:0;z-index:1}
+.sheetbg{position:absolute;inset:0;width:100%;height:100%;z-index:0!important;display:block}
+.rdoc.lpage.onhead .lbody{position:relative;z-index:1}
+.rxname{left:24.5%;top:22.35%;font-size:2.65cqw}
+.rxdate{left:78.5%;top:22.35%;font-size:2.65cqw}
+.rxsub{left:15%;top:27.6%;font-size:2.15cqw;color:#444}.rxsub b{color:#b00020}
+.rxtext{left:12%;right:9%;top:33%;white-space:pre-line;font-size:2.8cqw;line-height:1.7}
+.rxsign{right:8%;bottom:7%;text-align:right;font-size:2.4cqw}.rxsign img{max-height:9cqw}
+@media print{
+  .rxpage{page:rx;break-inside:avoid}
+  .rpage:has(.rdoc.lpage){page:letter;padding:0!important}
+  .rdoc.lpage.onhead{break-inside:avoid}
+}
+.onhead .lbody table{font-size:1em}

@@ -1,0 +1,13 @@
+.labtrail{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:5px;font-size:12px;color:var(--muted)}
+.labtrail .done{color:var(--ok);font-weight:600}
+.rows.fdl.lab li.fd{align-items:start}
+.flowline{margin:0 0 18px;padding:10px 14px;border-radius:12px;background:var(--sunk);font-size:13.5px;color:var(--muted)}.flowline b{color:var(--ink)}
+/* lab rows on small screens: the buttons go under the patient, not beside the text */
+@media(max-width:900px){.rows.fdl.lab li.fd{grid-template-columns:64px minmax(0,1fr)}.rows.fdl.lab li.fd .st{display:none}.rows.fdl.lab li.fd .acts{grid-column:2;justify-content:flex-start;flex-wrap:wrap;margin-top:6px}}
+/* a patient's name in a list opens their card */
+.pname{font:inherit;font-weight:700;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.pname:hover{text-decoration:underline;text-underline-offset:3px}
+.paymode{align-items:center;margin-top:-4px}
+.pill.lab:not(.on){border-style:dashed}
+/* the Sex choice gets a red outline too when it is missing */
+div.bad>.seg{box-shadow:0 0 0 2px var(--bad)}
