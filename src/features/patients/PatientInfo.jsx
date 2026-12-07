@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { ageOf } from '../../core/age.js';
 import { XCOLS } from '../../core/constants.js';
 import { fmtS, sortBy, today } from '../../core/format.js';
-import { go, toast, update, useDb } from '../../core/store.js';
+import { go, run, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { SortHeader } from '../../shared/ui/controls.jsx';
-import { applyImport, exportRows, importCounts, lastTreatment, parseSheet } from './importExcel.js';
+import { exportRows, importSheet, importCounts, lastTreatment, parseSheet } from './importExcel.js';
 
 const SORT = { reg: (p) => p.reg, date: (p) => p.created, name: (p) => p.name.toLowerCase(), treat: (p) => p._t.toLowerCase(), mobile: (p) => p.mobile || '', address: (p) => (p.address || '').toLowerCase(), age: (p) => +ageOf(p) || 0, sex: (p) => p.sex || '', dob: (p) => p.dob || '9999' };
 const COLS = [['reg', 'Reg No.'], ['date', 'Date'], ['name', 'Name'], ['treat', 'Treatment'], ['mobile', 'Mobile number'], ['address', 'Address'], ['age', 'Age', 'num'], ['sex', 'Sex'], ['dob', 'DOB']];
@@ -21,7 +21,7 @@ async function exportXL(db) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Patients');
   XLSX.writeFile(wb, `Pari-patients-${today()}.xlsx`);
-  toast(`Exported ${rows.length} patients`);
+  run(() => ({ ok: true, msg: `Information sheet exported to Excel: ${rows.length} patients` }));
 }
 
 // The clinic's patient sheet, with Excel import and export.
@@ -88,7 +88,7 @@ export default function PatientInfo() {
           </div>
           <div className="row-actions" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button type="button" className="btn ghost" onClick={() => setImp(null)}>Cancel</button>
-            <button type="button" className="btn primary" disabled={!c.ok} onClick={() => { const r = update((d) => applyImport(d, imp.rows)); setImp(null); toast(`Imported ${r.fresh} new and updated ${r.updated} patients`); }}>Import {c.ok} records</button>
+            <button type="button" className="btn primary" disabled={!c.ok} onClick={() => { run((d) => importSheet(d, imp.rows)); setImp(null); }}>Import {c.ok} records</button>
           </div>
         </Modal>
       )}

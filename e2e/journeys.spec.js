@@ -132,7 +132,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await axe(page);
     await page.screenshot({ path: 'screenshots/desktop-checkout.png' });
     await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(toast(page)).toContainText('Saved · Lakshmi Ramesh balance ₹700');
+    await expect(toast(page)).toContainText(/Checkout: Lakshmi Ramesh paid .*balance ₹700/);
     await expect(sheet).toHaveCount(0);
     await page.getByRole('button', { name: /Show finished/ }).click();
     await expect(page.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toContainText('₹500 paid');
@@ -147,7 +147,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await expect(reg.getByLabel('Remarks for Lakshmi Ramesh')).toHaveValue('Sensitive to cold');
 
     // The next visit is in the calendar.
-    await page.getByRole('link', { name: 'Calendar' }).click();
+    await page.getByRole('link', { name: 'Appointments calendar' }).click();
     await page.locator('.wkarr[aria-label="Next week"]').click();
     await expect(page.getByTestId('bookings')).toContainText('Lakshmi Ramesh');
 
@@ -207,7 +207,7 @@ test('6 · Registers: import the sample Excel, check the preview, export and re-
   await axe(page);
   await page.screenshot({ path: 'screenshots/desktop-import-preview.png' });
   await page.getByRole('button', { name: 'Import 4 records' }).click();
-  await expect(toast(page)).toContainText('Imported 4 new and updated 0 patients');
+  await expect(toast(page)).toContainText('Information sheet imported: 4 added, 0 updated');
   await expect(page.getByTestId('preg-summary')).toContainText('4 imported from Excel');
   await page.getByLabel('Source').selectOption('imp');
   await expect(page.locator('table.xl tbody tr')).toHaveCount(4);
@@ -332,6 +332,6 @@ test('Patient record: collect a payment for dues', async ({ page }) => {
   await page.getByRole('button', { name: 'Collect' }).click();
   await expect(toast(page)).toContainText('₹500 collected from Karthik Raja');
   await expect(page.getByTestId('balance')).not.toHaveText(before);
-  await page.getByRole('button', { name: 'Print' }).click(); // A4 paper form, front and back
-  await expect(page.locator('#print .pg')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Case sheet' }).click(); // A4 case sheet, front and back
+  await expect(page.locator('#print .lpage')).toHaveCount(1);
 });

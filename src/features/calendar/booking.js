@@ -27,7 +27,7 @@ export function submitBooking(db, f, reschedId) {
     old.status = 'cancelled';
     const r = bookAppt(db, old.pid, f.date, f.time, f.reason);
     if (!r.ok) { old.status = 'booked'; return r; }
-    return { ok: true, msg: `Moved to ${f.time} on ${fmtD(f.date)}` };
+    return { ok: true, msg: `Moved to ${f.time} on ${fmtD(f.date)} · ${P(db, old.pid).name}` };
   }
   let pid = f.pid;
   if (pid === 'new') {
@@ -41,13 +41,18 @@ export function submitBooking(db, f, reschedId) {
 }
 
 // Tomorrow's booking: the WhatsApp reminder was sent.
-export const markReminded = (db, id) => { const a = db.appointments.find((x) => x.id === id); if (a) a.remindedOn = today(); return { ok: !!a }; };
+export function markReminded(db, id) {
+  const a = db.appointments.find((x) => x.id === id);
+  if (!a) return { ok: false };
+  a.remindedOn = today();
+  return { ok: true, msg: `WhatsApp reminder sent to ${P(db, a.pid).name} for ${a.time} on ${fmtD(a.date)}` };
+}
 
 export function cancelBooking(db, id) {
   const a = db.appointments.find((x) => x.id === id);
   if (!a || a.status !== 'booked') return GONE;
   a.status = 'cancelled';
-  db.labOrders.forEach((o) => { if (o.status === 'arrived' && isFittingFor(a, o)) o.calledOn = ''; }); // the fitting fell through: ring again
+  db.labOrders.forEach((o) => { if (o.status === 'arrived' && isFittingFor(a, o)) o.calledOn = ''; }); // the fixing fell through: ring again
   return { ok: true, msg: `Booking cancelled · ${P(db, a.pid).name}, ${a.time} on ${fmtD(a.date)}` };
 }
 

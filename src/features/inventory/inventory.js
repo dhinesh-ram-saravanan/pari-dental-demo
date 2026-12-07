@@ -12,7 +12,7 @@ export function invStatus(i) {
 }
 export const invAlerts = (db) => (db.inventory || []).filter((i) => invStatus(i)[1] !== 'OK');
 
-// Takes stock from the earliest expiry first. Returns { ok, low } or { ok:false, msg }.
+// Takes stock from the earliest expiry first. Returns { ok, msg, item, low } or { ok:false, msg }.
 export function useStock(db, itemId, qty, note) {
   const it = db.inventory.find((i) => i.id === itemId);
   let q = +qty;
@@ -21,7 +21,10 @@ export function useStock(db, itemId, qty, note) {
   [...it.batches].filter((b) => b.qty > 0).sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'))
     .forEach((b) => { const k = Math.min(b.qty, q); b.qty -= k; q -= k; });
   db.invLog.push({ id: uid(), date: today(), itemId, type: 'out', qty: +qty, note: note || 'Used' });
-  return { ok: true, item: it, low: invQty(it) <= it.min };
+  const left = invQty(it), low = left <= it.min;
+  // the "Low stock: … is down to" wording is what the e2e journey checks
+  const msg = `Stock used: ${qty} × ${it.name} (${it.unit}) — ${left} left` + (low ? ` · Low stock: ${it.name} is down to ${left}. Time to reorder.` : '');
+  return { ok: true, msg, item: it, low };
 }
 
 // Adds a purchase batch and books its cost as an expense.

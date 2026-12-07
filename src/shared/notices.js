@@ -35,7 +35,7 @@ export function frontNotices(db) {
   const left = db.queue.filter((x) => x.date < t && (x.status === 'in' || x.status === 'waiting') && P(db, x.pid));
   if (left.length) N.push({ k: 'left:' + left.map((x) => x.id).join(','), tone: 'warn', text: `Not finished on an earlier day: ${left.map((x) => `${P(db, x.pid).name} (${x.status === 'in' ? 'was with the doctor' : 'was waiting'}, ${fmtD(x.date)})`).join(', ')}. Clear them, then add the patient to today if they are back.`, act: { label: 'Clear these', do: 'clearLeft' } });
   const ready = labToCall(db);
-  if (ready.length) N.push({ k: 'labin:' + ready.map((o) => o.id).join(','), tone: 'pay', text: `Lab work arrived, call for fitting: ${ready.map((o) => `${P(db, o.pid).name} (${labText(o)})`).join(', ')}`, act: { label: 'Call list', do: 'go', arg: '/calendar' } });
+  if (ready.length) N.push({ k: 'labin:' + ready.map((o) => o.id).join(','), tone: 'pay', text: `Lab work arrived, call for fixing: ${ready.map((o) => `${P(db, o.pid).name} (${labText(o)})`).join(', ')}`, act: { label: 'Call list', do: 'go', arg: '/calendar' } });
   const who = (o) => `${labText(o)} for ${P(db, o.pid).name}`;
   const toSend = labToSend(db);
   if (toSend.length) N.push({ k: 'labsend:' + toSend.map((o) => o.id).join(','), tone: 'warn', text: `Call the lab to collect: ${toSend.map(who).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
@@ -58,7 +58,7 @@ export function doctorNotices(db) {
   const od = db.cases.filter((c) => c.status === 'open' && c.ortho).filter((c) => { const last = db.visits.filter((v) => v.caseId === c.id).map((v) => v.date).sort().pop(); return last && last < addDays(today(), -40); });
   if (od.length) N.push({ k: 'orth:' + today(), tone: 'info', text: `${od.length} ortho patient${s(od.length)} not seen for over 40 days: ${od.map((c) => P(db, c.pid).name).join(', ')}`, act: null });
   const ready = labToCall(db);
-  if (ready.length) N.push({ k: 'dlab:' + ready.map((o) => o.id).join(','), tone: 'info', text: `Lab work arrived, reception is calling for fitting: ${ready.map((o) => `${labText(o)} for ${P(db, o.pid).name}`).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
+  if (ready.length) N.push({ k: 'dlab:' + ready.map((o) => o.id).join(','), tone: 'info', text: `Lab work arrived, reception is calling for fixing: ${ready.map((o) => `${labText(o)} for ${P(db, o.pid).name}`).join(', ')}`, act: { label: 'Lab work', do: 'go', arg: '/lab' } });
   const dues = owing(db);
   if (dues.length) N.push({ k: 'ddues:' + today(), tone: 'pay', text: `${inr(totalDues(db))} pending from ${dues.length} patients`, act: { label: 'See who', do: 'kpi', arg: 'dues' } });
   return N;

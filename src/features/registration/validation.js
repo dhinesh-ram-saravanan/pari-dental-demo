@@ -1,5 +1,7 @@
 import { ageOf } from '../../core/age.js';
 import { today, uid } from '../../core/format.js';
+import { addLog } from '../../core/logs.js';
+import { addToQueue } from '../front-desk/queue.js';
 export const MOBILE = /^[6-9]\d{9}$/;
 export const NAME = /^[A-Za-z .']{2,60}$/;
 export const DIGIT_FIELDS = { mobile: 10, emergNo: 10, office: 11, physPh: 11, age: 3 };
@@ -69,6 +71,13 @@ export function savePatient(db, r, { verified = true } = {}) {
   const p = { id: 'p' + uid(), reg: allocReg(db), created: today(), ...data, verified };
   db.patients.push(p);
   return p;
+}
+
+// The patient checks themself in at the tablet or on the QR form. Logs the name only, never other details.
+export function checkInSelf(db, pid, qr, isNew) {
+  const r = addToQueue(db, pid, qr ? 'QR' : 'Tablet');
+  if (r.ok) addLog(db, 'Patient form', `${isNew ? 'New patient registered' : 'Self check-in'} from the ${qr ? 'QR form' : 'tablet'}: ${db.patients.find((x) => x.id === pid).name}`, 'patient');
+  return r;
 }
 
 // Form state for editing an existing patient.

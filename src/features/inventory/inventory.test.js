@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { addDays, today } from '../../core/format.js';
+import { addLog } from '../../core/logs.js';
 import { seed } from '../../core/seed.js';
 import { invQty, invStatus, stockIn, useStock as takeStock, validateStockIn } from './inventory.js';
 
@@ -38,5 +39,13 @@ describe('inventory', () => {
     expect(db.expenses.length).toBe(n + 1);
     expect(db.expenses.at(-1)).toMatchObject({ amount: 450, category: 'Consumables', item: 'Cotton rolls × 10' });
     expect(invStatus(it1)[1]).toBe('OK');
+  });
+  it('a stock change writes a log entry with what happened', () => {
+    const d = { inventory: [item([[16, '']])], invLog: [], logs: [] };
+    d.inventory[0].name = 'Gloves';
+    const r = takeStock(d, 'x', 2);
+    if (r.ok) addLog(d, 'Inventory', r.msg, 'reception'); // what run() in core/store.js does with the result
+    expect(d.logs).toMatchObject([{ area: 'Inventory', role: 'reception', text: 'Stock used: 2 × Gloves (box) — 14 left' }]);
+    expect(takeStock(d, 'x', 13).msg).toBe('Stock used: 13 × Gloves (box) — 1 left · Low stock: Gloves is down to 1. Time to reorder.');
   });
 });

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { today } from './format.js';
+import { addLog, areaOf } from './logs.js';
+import { RX_RENAMED } from './constants.js';
 import { seed } from './seed.js';
 
 // The whole app state lives in localStorage under one key, so two tabs
@@ -18,9 +20,11 @@ const LAB = ['PFM crown', 'Zirconia crown', 'Removable partial denture', 'Comple
 function upgrade(s) {
   if (!s.labOrders) { s.labOrders = []; s.services.forEach((x) => { if (LAB.includes(x.name)) x.lab = true; }); }
   s.clinic.pin ??= '1234';
+  s.logs ??= [];
   // lab items saved before each step was tracked: "waiting" meant the lab already had it
   s.labOrders.forEach((o) => { if (o.status === 'waiting') Object.assign(o, { status: 'picked', calledLabOn: o.measuredOn, pickedOn: o.measuredOn }); });
   if (!s.clinic.tagline) Object.assign(s.clinic, { addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm' });
+  if (s.clinic.rx) s.clinic.rx = s.clinic.rx.map((l) => RX_RENAMED[l] ?? l); // old default prescription lines → new ones; the doctor's own lines are kept
   return s;
 }
 const read = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s?.patients && s.queue ? upgrade(s) : null; } catch { return null; } };
@@ -77,8 +81,12 @@ export function useUi() { useSyncExternalStore(subscribe, () => ver); return ui;
 let timer;
 // longer messages stay on screen longer
 export function toast(msg) { clearTimeout(timer); setUi({ toast: msg }); timer = setTimeout(() => setUi({ toast: '' }), Math.max(3200, msg.length * 70)); }
-// Run an action against the db and toast its message. Returns the action's result.
-export function run(fn) { const r = update(fn); if (r?.msg) toast(r.msg); return r; }
+// Run an action against the db and toast its message; a successful action's message also goes in the log.
+export function run(fn, area = areaOf(location.hash)) {
+  const r = update((d) => { const r = fn(d); if (r?.ok && r.msg) addLog(d, area, r.msg, ui.role); return r; });
+  if (r?.msg) toast(r.msg);
+  return r;
+}
 
 export function go(path) { location.hash = '#' + path; window.scrollTo(0, 0); }
 export function useRoute() {

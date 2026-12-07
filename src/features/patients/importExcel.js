@@ -70,6 +70,8 @@ export function applyImport(db, rows) {
   if (mx >= db.nextReg) db.nextReg = mx + 1;
   return { fresh, updated };
 }
+// The import as one logged action.
+export const importSheet = (db, rows) => { const r = applyImport(db, rows); return { ok: true, ...r, msg: `Information sheet imported: ${r.fresh} added, ${r.updated} updated` }; };
 
 export const lastTreatment = (db, p) => {
   const v = db.visits.filter((x) => x.pid === p.id && x.services.length).sort((a, b) => b.date.localeCompare(a.date))[0];

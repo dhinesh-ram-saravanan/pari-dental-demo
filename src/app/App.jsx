@@ -8,6 +8,7 @@ import Doctor from '../features/doctor/Today.jsx';
 import CheckoutSheet from '../features/front-desk/CheckoutSheet.jsx';
 import FrontDesk from '../features/front-desk/FrontDesk.jsx';
 import Inventory from '../features/inventory/Inventory.jsx';
+import Logs from '../features/logs/Logs.jsx';
 import LabWork from '../features/lab/LabWork.jsx';
 import Overview from '../features/overview/Overview.jsx';
 import PatientInfo from '../features/patients/PatientInfo.jsx';
@@ -36,6 +37,7 @@ export function page(route) {
   if (a === 'reports') return b ? <ReportEdit id={b} key={b} /> : <Reports />;
   if (a === 'team') return <Team />;
   if (a === 'clinic') return <Clinic />;
+  if (a === 'logs') return <Logs />;
   return null;
 }
 

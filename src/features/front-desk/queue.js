@@ -25,7 +25,7 @@ export function sendIn(db, qid) {
 export function clearLeftOver(db) {
   const left = db.queue.filter((x) => x.date < today() && (x.status === 'in' || x.status === 'waiting'));
   left.forEach((x) => { x.status = 'left'; });
-  return { ok: true, msg: `${left.length} unfinished visit${left.length === 1 ? '' : 's'} from earlier days cleared` };
+  return { ok: true, msg: `${left.length} unfinished visit${left.length === 1 ? '' : 's'} from earlier days cleared${left.length ? ': ' + left.map((x) => P(db, x.pid).name).join(', ') : ''}` };
 }
 // A waiting patient who left, or was added by mistake.
 export function removeFromQueue(db, qid) {

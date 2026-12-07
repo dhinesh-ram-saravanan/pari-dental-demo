@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { INV_CATS } from '../../core/constants.js';
 import { fmtD, inr, sortBy, today, uid } from '../../core/format.js';
-import { toast, update, useDb } from '../../core/store.js';
+import { run, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { Field, SortHeader } from '../../shared/ui/controls.jsx';
@@ -27,8 +27,7 @@ function StockIn({ db, itemId, onClose }) {
     const errs = stockInErrors(f);
     setE(errs);
     if (Object.keys(errs).length) return toast('Please check the highlighted fields');
-    const it = update((d) => stockIn(d, f));
-    toast(`${f.qty} ${it.unit} of ${it.name} added · ${inr(+f.cost)} added to expenses`); onClose();
+    run((d) => { const it = stockIn(d, f); return { ok: true, msg: `Stock added: ${f.qty} × ${it.name} (${it.unit}) — ${invQty(it)} in stock · ${inr(+f.cost)} added to expenses` }; }); onClose();
   };
   return (
     <Modal title="Stock in · purchase" onClose={onClose}>
@@ -61,9 +60,7 @@ function UseStock({ db, itemId, onClose }) {
   const [f, setF] = useState({ qty: '1', note: '' }), it = db.inventory.find((i) => i.id === itemId);
   const submit = (e) => {
     e.preventDefault();
-    const r = update((d) => takeStock(d, itemId, +f.qty, f.note));
-    if (!r.ok) return toast(r.msg);
-    toast(r.low ? `Low stock: ${it.name} is down to ${invQty(r.item)}. Time to reorder.` : `${f.qty} ${it.unit} of ${it.name} used`); onClose();
+    if (run((d) => takeStock(d, itemId, +f.qty, f.note)).ok) onClose();
   };
   return (
     <Modal title={`Record use · ${it.name}`} onClose={onClose}>
@@ -81,10 +78,10 @@ function Item({ db, it, open, onClose }) {
   return (
     <Modal title={it.name} onClose={onClose}>
       <p><span className={'pill ' + c}>{l}</span> &nbsp;<b>{invQty(it)}</b> {it.unit} in stock · {it.cat}</p>
-      <label>Alert me when stock falls below<input type="number" min="0" defaultValue={it.min} key={it.min} style={{ width: 120 }} onBlur={(e) => { const v = +e.target.value || 0; if (v !== it.min) { update((d) => { d.inventory.find((i) => i.id === it.id).min = v; }); toast('Alert level saved'); } }} /></label>
+      <label>Alert me when stock falls below<input type="number" min="0" defaultValue={it.min} key={it.min} style={{ width: 120 }} onBlur={(e) => { const v = +e.target.value || 0; if (v !== it.min) run((d) => { d.inventory.find((i) => i.id === it.id).min = v; return { ok: true, msg: `Low-stock level for ${it.name} changed from ${it.min} to ${v} ${it.unit}` }; }); }} /></label>
       <div className="sec">Batches</div>
       <div className="tw"><table className="tbl"><thead><tr><th>Purchased</th><th className="num">Qty left</th><th>Expiry</th><th>Vendor</th><th className="num">Cost</th></tr></thead>
-        <tbody>{it.batches.map((b) => { const dead = b.expiry && b.expiry < today() && b.qty > 0; return <tr key={b.id}><td>{fmtD(b.date)}</td><td className="num">{b.qty}</td><td style={dead ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>{b.expiry ? fmtD(b.expiry) : '–'}{dead && <> <button type="button" className="btn sm" onClick={() => { update((d) => { const x = d.inventory.find((i) => i.id === it.id).batches.find((y) => y.id === b.id); d.invLog.push({ id: uid(), date: today(), itemId: it.id, type: 'out', qty: x.qty, note: 'Discarded: expired' }); x.qty = 0; }); toast(`${b.qty} ${it.unit} of expired ${it.name} discarded`); }}>Discard</button></>}</td><td className="sm">{b.vendor}</td><td className="num">{inr(b.cost)}</td></tr>; })}</tbody></table></div>
+        <tbody>{it.batches.map((b) => { const dead = b.expiry && b.expiry < today() && b.qty > 0; return <tr key={b.id}><td>{fmtD(b.date)}</td><td className="num">{b.qty}</td><td style={dead ? { color: 'var(--bad)', fontWeight: 600 } : undefined}>{b.expiry ? fmtD(b.expiry) : '–'}{dead && <> <button type="button" className="btn sm" onClick={() => run((d) => { const x = d.inventory.find((i) => i.id === it.id).batches.find((y) => y.id === b.id); d.invLog.push({ id: uid(), date: today(), itemId: it.id, type: 'out', qty: x.qty, note: 'Discarded: expired' }); const n = x.qty; x.qty = 0; return { ok: true, msg: `Expired stock discarded: ${n} × ${it.name} (${it.unit})` }; })}>Discard</button></>}</td><td className="sm">{b.vendor}</td><td className="num">{inr(b.cost)}</td></tr>; })}</tbody></table></div>
       <div className="sec">History</div>
       {log.map((x) => <div className="row-item" key={x.id}><span className="sm">{fmtD(x.date)} · {x.note}</span><b style={{ color: x.type === 'in' ? 'var(--ok)' : 'var(--bad)' }}>{x.type === 'in' ? '+' : '−'}{x.qty}</b></div>)}
       <div className="row-actions" style={{ marginTop: 12 }}><button type="button" className="btn" onClick={() => open({ mode: 'use', id: it.id })}>Record use</button><button type="button" className="btn primary" onClick={() => open({ mode: 'in', id: it.id })}>Stock in</button></div>

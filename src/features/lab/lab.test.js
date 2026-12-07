@@ -8,7 +8,7 @@ import { bookAppt } from '../calendar/booking.js';
 import { handOver, takeBack } from '../doctor/visit.js';
 import { checkout, coInit, reopenCheckout } from '../front-desk/checkout.js';
 import { addToQueue, curQ, sendIn, tq } from '../front-desk/queue.js';
-import { addLabItem, advanceLab, backLab, cancelLab, labDue, labFor, labItemErrors, labNotCollected, labOverdue, labToCall, labToSend, labTrail, markArrived, setLabDetails } from './lab.js';
+import { addLabItem, advanceLab, backLab, cancelLab, labDue, labFor, labItemErrors, labNotCollected, labOverdue, labToCall, labToSend, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -25,7 +25,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(labOverdue(db)).toHaveLength(1);
     expect(labToCall(db)).toHaveLength(1);
     const texts = frontNotices(db).map((n) => n.text).join(' | ');
-    expect(texts).toMatch(/Lab work arrived, call for fitting/);
+    expect(texts).toMatch(/Lab work arrived, call for fixing/);
     expect(texts).toMatch(/Lab work overdue from the supplier/);
     expect(texts).toMatch(/Call the lab to collect: PFM crown/);
     expect(crown().lab).toBe(true);
@@ -67,6 +67,20 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     markArrived(db, o.id); // came back before anyone pressed the earlier buttons
     expect(o).toMatchObject({ status: 'arrived', calledLabOn: t, pickedOn: t });
   });
+  it('every lab message names the item as written and the patient, for the log', () => {
+    const { cur } = seePatient([rec('measure')]);
+    const o = labFor(db, cur.pid).at(-1), who = `PFM crown 36 for ${db.patients.find((p) => p.id === cur.pid).name}`;
+    expect(advanceLab(db, o.id).msg).toBe(`Lab told about ${who}. Mark it picked up when they collect it.`);
+    expect(advanceLab(db, o.id).msg).toBe(`${who} picked up by the lab. Due back in 5 working days.`);
+    expect(advanceLab(db, o.id).msg).toBe(`${who} is back. Tell the patient: they are on the call list.`);
+    expect(markTold(db, o.id)).toEqual({ ok: true, msg: `Patient told: ${who} is back` });
+    expect(o.calledOn).toBe(t);
+    expect(setLabDetails(db, o.id, { lab: 'X', expected: '', cost: '' }).msg).toBe(`Lab details saved: ${who}`);
+    expect(backLab(db, o.id).msg).toBe(`${who} moved back to “With the lab”`);
+    expect(markTold(db, o.id).ok).toBe(false); // not back any more
+    expect(cancelLab(db, o.id).msg).toBe(`Lab item cancelled: ${who}`);
+    expect(cancelLab(db, 'nope').ok).toBe(false);
+  });
   it('supplier details are saved, the charge is booked once as a Lab expense, arrival is recorded', () => {
     const { cur } = seePatient([rec('measure')]);
     const o = labFor(db, cur.pid).at(-1), n = db.expenses.length;
@@ -77,7 +91,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(markArrived(db, o.id).ok).toBe(true);
     expect(markArrived(db, o.id).ok).toBe(false);
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // still in today's queue (at checkout)
-    bookAppt(db, cur.pid, addDays(t, 2), '09:00', 'PFM crown 36 fitting');
+    bookAppt(db, cur.pid, addDays(t, 2), '09:00', 'PFM crown 36 fixing');
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // booked: nothing to chase
   });
   it('fitting closes the lab item, marks the chart and finishes the plan item', () => {
@@ -92,7 +106,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(c.items[0].done).toBe(true);
     expect(c.status).toBe('closed');
     expect(db.charts[cur.pid]['36']).toBe('crown');
-    expect(db.visits.at(-1).services[0]).toMatchObject({ step: 'Fitted', price: 0 });
+    expect(db.visits.at(-1).services[0]).toMatchObject({ step: 'Fixed', price: 0 });
     expect(bal(db, cur.pid)).toBe(owed); // charged once, at the measurement visit
     expect(labFor(db, cur.pid)).toEqual([]);
   });

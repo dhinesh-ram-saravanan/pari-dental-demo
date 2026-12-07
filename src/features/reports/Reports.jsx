@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fmtD, fmtS, inr, sortBy, sum, today, uid } from '../../core/format.js';
-import { getDb, go, setUi, toast, update, useDb, useUi } from '../../core/store.js';
+import { getDb, go, run, setUi, toast, useDb, useUi } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import { P, findPatients } from '../../shared/patients.js';
 import SignaturePad from '../../shared/ui/SignaturePad.jsx';
@@ -15,7 +15,7 @@ export function Reports() {
   const db = useDb();
   const [sort, setSort] = useState({ k: 'date', dir: -1 });
   const list = sortBy(db.reports.filter((r) => P(db, r.pid)), sort, { date: (r) => r.date, name: (r) => P(db, r.pid).name.toLowerCase(), total });
-  const del = (r) => { if (window.confirm(`Delete the report for ${P(db, r.pid).name}?`)) { update((d) => { d.reports = d.reports.filter((x) => x.id !== r.id); }); toast('Report deleted'); } };
+  const del = (r) => { if (window.confirm(`Delete the report for ${P(db, r.pid).name}?`)) run((d) => { d.reports = d.reports.filter((x) => x.id !== r.id); return { ok: true, msg: `Report deleted for ${P(d, r.pid).name} (dated ${fmtD(r.date)})` }; }); };
   return (
     <>
       <Head title="Dental treatment reports" sub="Letters for patients, insurance or employers, in the clinic’s format"><button type="button" className="btn primary" onClick={() => go('/reports/new')}>+ New report</button></Head>
@@ -58,11 +58,11 @@ export function ReportEdit({ id }) {
     if (gap && !window.confirm(`The letter still says ${gap[0]}. Save it like this?`)) return;
     setUi({ repPid: null });
     const saved = { ...r, id: r.id || uid() };
-    update((d) => { const i = d.reports.findIndex((x) => x.id === saved.id); if (i >= 0) d.reports[i] = saved; else d.reports.push(saved); });
-    toast('Report saved'); go('/reports');
+    run((d) => { const i = d.reports.findIndex((x) => x.id === saved.id); if (i >= 0) d.reports[i] = saved; else d.reports.push(saved); return { ok: true, msg: `Report saved for ${p.name}` }; });
+    go('/reports');
     if (print) printReport(db, saved);
   };
-  const saveDefault = () => { if (!r.sig) return toast('Draw or upload a signature first'); update((d) => { d.clinic.sig = r.sig; }); toast('Saved as the doctor’s signature'); };
+  const saveDefault = () => { if (!r.sig) return toast('Draw or upload a signature first'); run((d) => { d.clinic.sig = r.sig; return { ok: true, msg: 'Doctor’s signature saved as the default for reports' }; }); };
   // switching between Draw / Upload / Saved keeps what was drawn or uploaded
   const setMode = (v) => set({ sigMode: v, own: v === 'saved' || v === 'none' ? (r.sigMode === 'draw' || r.sigMode === 'upload' ? r.sig : r.own) : r.own, sig: v === 'saved' ? db.clinic.sig || null : v === 'none' ? null : (r.sigMode === 'draw' || r.sigMode === 'upload' ? r.sig : r.own || null) });
   const upload = (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 150000) { e.target.value = ''; return toast('That image is too large. Choose one under 150 KB.'); } const rd = new FileReader(); rd.onload = () => set({ sig: rd.result }); rd.readAsDataURL(f); };

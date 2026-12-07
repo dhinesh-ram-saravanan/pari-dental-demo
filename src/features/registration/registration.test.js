@@ -5,7 +5,7 @@ import { addDays, today } from '../../core/format.js';
 import { seed } from '../../core/seed.js';
 import { validateBooking } from '../calendar/booking.js';
 import { packForm, unpackForm } from './handoff.js';
-import { allocReg, digits, dobFromParts, emptyP, mobileClash, mobileDigits, savePatient, validateReg } from './validation.js';
+import { allocReg, checkInSelf, digits, dobFromParts, emptyP, mobileClash, mobileDigits, savePatient, validateReg } from './validation.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -117,5 +117,19 @@ describe('form sent from the patient’s own phone', () => {
     expect(odd.med).toEqual(['Diabetes']);
     expect(odd.extra).toBeUndefined();
     expect(unpackForm(packForm({ ...valid(), sig: false, typedSig: '' }), MED).error).toMatch(/sign/);
+  });
+});
+
+describe('self check-in log', () => {
+  it('logs the name only, once per check-in', () => {
+    const p = savePatient(db, { ...valid(), name: 'Priya S', mobile: '9811111111' }, { verified: false });
+    expect(checkInSelf(db, p.id, false, true).ok).toBe(true);
+    const last = db.logs.at(-1);
+    expect(last).toMatchObject({ area: 'Patient form', role: 'patient', text: 'New patient registered from the tablet: Priya S' });
+    expect(checkInSelf(db, p.id, true, false).ok).toBe(false); // already in the queue: nothing new logged
+    expect(db.logs.at(-1)).toBe(last);
+    db.queue = db.queue.filter((q) => q.pid !== p.id);
+    checkInSelf(db, p.id, true, false);
+    expect(db.logs.at(-1).text).toBe('Self check-in from the QR form: Priya S');
   });
 });

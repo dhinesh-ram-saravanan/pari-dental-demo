@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { today } from '../../core/format.js';
 import { seed } from '../../core/seed.js';
 import { bal, balBefore, balOn, priceApprovals, sheetRows } from './balance.js';
-import { decideApproval, payDue } from './payments.js';
+import { decideApproval, deletePayment, payDue } from './payments.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -49,10 +49,16 @@ describe('price approval trigger', () => {
   });
   it('approving makes it the default; keeping leaves the list price', () => {
     const [a] = db.approvals, svc = db.services.find((s) => s.id === a.svcId);
-    decideApproval(db, a.id, false);
+    const name = db.patients.find((p) => p.id === a.pid).name;
+    expect(decideApproval(db, a.id, false).msg).toBe(`Scaling & polishing stays at ₹1,200 (${name} was charged ₹1,500)`);
     expect(svc.price).toBe(1200);
     a.status = 'pending';
-    decideApproval(db, a.id, true);
+    expect(decideApproval(db, a.id, true).msg).toBe(`Scaling & polishing is now ₹1,500 (as charged to ${name})`);
     expect(svc.price).toBe(1500);
+  });
+  it('removing a payment names the patient', () => {
+    const owes = db.patients.find((p) => bal(db, p.id) > 0);
+    payDue(db, owes.id, 100, 'Cash');
+    expect(deletePayment(db, db.payments.at(-1).id).msg).toBe(`Payment of ₹100 (Cash) from ${owes.name} removed`);
   });
 });

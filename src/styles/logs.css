@@ -1,0 +1,3 @@
+/* the Logs page */
+.tbl.logs .when{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl.logs td:last-child{min-width:240px}

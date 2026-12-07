@@ -13,13 +13,13 @@ test('1 · the call list leaves out patients already booked or waiting today', a
   await fresh(page, '/#/calendar');
   await expect(page.getByTestId('to-call').locator('li').first()).toBeVisible();
   for (const id of ['to-call', 'called']) for (const name of ['Divya Subramanian', 'Arjun Selvam', 'Senthil Nathan']) await expect(page.getByTestId(id)).not.toContainText(name); // booked today / waiting / waiting
-  const badge = await page.getByRole('link', { name: /^Calendar/ }).locator('.count').innerText();
+  const badge = await page.getByRole('link', { name: /^Appointments calendar/ }).locator('.count').innerText();
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(page.locator('.kpi', { hasText: 'Follow-ups due' }).locator('.kv')).toHaveText(badge); // both screens agree
 });
 
-test('2 · an unrelated booking does not count as the lab fitting', async ({ page }) => {
+test('2 · an unrelated booking does not count as the lab fixing', async ({ page }) => {
   await fresh(page, '/#/calendar');
   const lab = page.getByTestId('to-call').locator('li[data-kind=lab]', { hasText: 'Ashok Rajan' });
   await expect(lab).toBeVisible();
@@ -32,7 +32,7 @@ test('2 · an unrelated booking does not count as the lab fitting', async ({ pag
   await expect(toast(page)).toContainText('Booked Ashok Rajan');
   await expect(lab).toBeVisible(); // still has to be told the crown is in
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await expect(page.locator('li.fd', { hasText: 'Ashok Rajan' }).locator('.labtrail')).not.toContainText('Fitting booked');
+  await expect(page.locator('li.fd', { hasText: 'Ashok Rajan' }).locator('.labtrail')).not.toContainText('Fixing booked');
   await expect(page.locator('li.fd', { hasText: 'Prakash Anand' })).toHaveCount(0); // no hand-added item to be confused by in the sample
 });
 
@@ -50,7 +50,7 @@ test('3 · appointment times follow clinic hours: 10–1 and 4:30–9:30, Sunday
   expect(su.at(-1)).toMatch(/^12:30/);
 });
 
-test('4–6, 8 · a fitting visit brings the next sitting too; plan and Today row are named after the treatment', async ({ page }) => {
+test('4–6, 8 · a fixing visit brings the next sitting too; plan and Today row are named after the treatment', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
   await page.getByRole('button', { name: '+ Add treatment' }).click();
   await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Zirconia crown · ₹10,000' });
@@ -84,7 +84,7 @@ test('4–6, 8 · a fitting visit brings the next sitting too; plan and Today ro
   await page.getByRole('link', { name: /^Front desk/ }).click();
   await page.getByLabel('Find a patient').fill('Lakshmi');
   await page.getByTestId('search-results').getByRole('button', { name: 'Add to today' }).click();
-  await expect(row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' })).toContainText('Zirconia crown 36 fitting');
+  await expect(row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' })).toContainText('Zirconia crown 36 fixing');
   await row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' }).getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
@@ -133,7 +133,7 @@ test('11–13 · 0091 numbers, phone form without a covering message, receipt an
   await expect(page.locator('#print')).toContainText('Clinic: 86878 88934 · Mobile: 98842 42784');
   // register print keeps "(planned)" for patients not seen yet
   await page.goto('/#/patients/treatment');
-  await page.getByRole('button', { name: 'Print' }).click();
+  await page.getByRole('button', { name: 'Print or save PDF' }).click();
   await expect(page.locator('#print')).toContainText('Scaling (planned)');
 });
 

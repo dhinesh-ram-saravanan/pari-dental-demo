@@ -1,5 +1,5 @@
 import { fmtD, today } from '../../core/format.js';
-import { getDb, go, run, toast, update, useUi } from '../../core/store.js';
+import { getDb, go, run, useUi } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import { P } from '../../shared/patients.js';
 import { addToQueue } from '../front-desk/queue.js';
@@ -10,7 +10,7 @@ export default function Register({ id }) {
   const db = getDb(), ui = useUi(), p = id && P(db, id);
   if (id && !p) return <Head title="Patient not found" />;
   const save = (r) => {
-    if (p) { update((d) => savePatient(d, r)); toast('Patient details saved'); go(p.verified ? '/patients/' + p.id : '/front-desk'); return; }
+    if (p) { run((d) => ({ ok: true, msg: `Patient details saved: ${savePatient(d, r).name}` })); go(p.verified ? '/patients/' + p.id : '/front-desk'); return; }
     run((d) => addToQueue(d, savePatient(d, r).id, 'Walk-in'));
     go('/front-desk');
   };

@@ -6,7 +6,7 @@ import { frontNotices } from '../../shared/notices.js';
 import { checkout, coInit } from '../front-desk/checkout.js';
 import { tq } from '../front-desk/queue.js';
 import { atLab, labToCall, markArrived } from '../lab/lab.js';
-import { bookAppt, cancelBooking } from './booking.js';
+import { bookAppt, cancelBooking, markReminded, submitBooking } from './booking.js';
 import { callEntries, callLists, callsDue, closeFU, dueFU, entryCalled, entryClose, markCalled, moveBack } from './followups.js';
 
 // a fresh copy of the sample clinic for every test
@@ -43,8 +43,8 @@ describe('call and confirm: one list of everyone reception must ring', () => {
   const kinds = () => callEntries(db).toCall.map((e) => e.kind);
   it('arrived lab work is on the call list first, and counted in the badge and the notice', () => {
     const { toCall } = callEntries(db), lab = toCall[0];
-    expect(lab).toMatchObject({ kind: 'lab', book: 'PFM crown 46 fitting' });
-    expect(lab.reason).toMatch(/has arrived, book the fitting/);
+    expect(lab).toMatchObject({ kind: 'lab', book: 'PFM crown 46 fixing' });
+    expect(lab.reason).toMatch(/has arrived, book the fixing/);
     expect(navCounts(db)['/calendar']).toBe(callsDue(db).length);
     expect(frontNotices(db).find((n) => n.k.startsWith('fu:')).text).toMatch(/1 lab work arrived/);
     expect(new Set(toCall.map((e) => e.pid)).size).toBe(toCall.length); // one line per patient
@@ -76,6 +76,19 @@ describe('call and confirm: one list of everyone reception must ring', () => {
     entryClose(db, e);
     expect(db.appointments.at(-1).status).toBe('missed');
     expect(kinds().includes('missed')).toBe(false);
+  });
+  it('every logged action names the patient', () => {
+    const e = callEntries(db).toCall.find((x) => x.kind === 'fu'), name = db.patients.find((p) => p.id === e.pid).name;
+    expect(entryCalled(db, e).msg).toBe(`Called ${name}. Moved to “Called, not booked yet”`);
+    expect(entryCalled(db, e, false).msg).toBe(`${name} moved back to “To call”`);
+    expect(entryCalled(db, { ...e, apptId: 'a1' }).msg).toBe(`Told ${name}. The fixing stays as booked.`);
+    expect(entryClose(db, e).msg).toBe(`${name} removed from the call list. No visit needed.`);
+    const b = bookAppt(db, e.pid, addDays(t, 3), '09:00', 'Review');
+    expect(b.msg).toMatch(new RegExp(`^Booked ${name} at 09:00 on `));
+    expect(markReminded(db, b.id).msg).toMatch(new RegExp(`^WhatsApp reminder sent to ${name} for 09:00 on `));
+    const m = submitBooking(db, { date: addDays(t, 3), time: '09:30', reason: 'Review' }, b.id);
+    expect(m.msg).toMatch(new RegExp(`^Moved to 09:30 on .+ · ${name}$`));
+    expect(cancelBooking(db, db.appointments.at(-1).id).msg).toMatch(new RegExp(`^Booking cancelled · ${name}, 09:30 on `));
   });
   it('a patient with both a follow-up and a missed booking is listed once, as missed', () => {
     const fu = callEntries(db).toCall.find((e) => e.kind === 'fu');

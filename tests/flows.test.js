@@ -153,11 +153,11 @@ describe('corrections from the clinic', () => {
     expect(labDue('2026-11-30')).toBe('2026-12-07'); // Monday → next Monday
     expect(labDue('2026-11-30', 1)).toBe('2026-12-01');
   });
-  it('a measurement checkout books the fitting; an early arrival puts the patient on the call list until told', () => {
+  it('a measurement checkout books the fixing; an early arrival puts the patient on the call list until told', () => {
     const crown = db.services.find((s) => s.name === 'PFM crown'), cur = curQ(db);
     handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' }], close: false });
     const co = coInit(db, cur.id);
-    expect(co).toMatchObject({ nextMode: 'book', date: labDue(t), reason: 'PFM crown 36 fitting' });
+    expect(co).toMatchObject({ nextMode: 'book', date: labDue(t), reason: 'PFM crown 36 fixing' });
     checkout(db, { ...co, paid: '4000' });
     const o = labFor(db, cur.pid).at(-1);
     expect(o.expected).toBe(labDue(t));
@@ -165,7 +165,7 @@ describe('corrections from the clinic', () => {
     markArrived(db, o.id);
     const e = callEntries(db).toCall.find((x) => x.pid === cur.pid);
     expect(e.apptId).toBeTruthy();
-    expect(e.reason).toMatch(/has arrived, fitting is on \d\d\/\d\d: offer an earlier slot/);
+    expect(e.reason).toMatch(/has arrived, fixing is on \d\d\/\d\d: offer an earlier slot/);
     entryCalled(db, e);
     const l = callEntries(db);
     expect([...l.toCall, ...l.called].some((x) => x.pid === cur.pid)).toBe(false); // told, and already booked
@@ -193,15 +193,15 @@ describe('audit fixes, round 2', () => {
     expect(all.filter((e) => e.kind !== 'lab' && (today_.has(e.pid) || ahead.has(e.pid)))).toEqual([]);
     expect(kpiNumbers(db).followUpsDue).toBe(callsDue(db).length); // Overview and Calendar agree
   });
-  it('only a booking for the fitting itself counts as the fitting', () => {
+  it('only a booking for the fixing itself counts as the fixing', () => {
     const o = db.labOrders.find((x) => x.status === 'arrived');
     bookAppt(db, o.pid, addDays(t, 20), '10:00', 'Scaling & polishing');
     expect(callEntries(db).toCall.some((e) => e.kind === 'lab' && e.id === o.id)).toBe(true); // still to be told
-    bookAppt(db, o.pid, addDays(t, 21), '10:00', `${o.name} ${o.teeth.join(',')} fitting`);
+    bookAppt(db, o.pid, addDays(t, 21), '10:00', `${o.name} ${o.teeth.join(',')} fixing`);
     const l = callEntries(db);
     expect([...l.toCall, ...l.called].some((e) => e.id === o.id)).toBe(false);
   });
-  it('a fitting visit also brings the treatment under way as its next sitting', () => {
+  it('a fixing visit also brings the treatment under way as its next sitting', () => {
     const crown = db.services.find((s) => s.name === 'PFM crown'), rct = db.services.find((s) => s.name === 'RCT – molar'), cur = curQ(db);
     handOver(db, { pid: cur.pid, caseId: 'new', recs: [
       { svcId: '', name: 'Consultation', teeth: '', price: '200' },
@@ -213,7 +213,7 @@ describe('audit fixes, round 2', () => {
     markArrived(db, labFor(db, cur.pid)[0].id);
     expect(todayRows(db).find((r) => r.pid === cur.pid).reason).toMatch(/Consultation, PFM crown 36 \(measurement taken\), RCT – molar 46 \(sitting 1\)/);
     addToQueue(db, cur.pid, 'Walk-in');
-    expect(todayRows(db).find((r) => r.pid === cur.pid && r.st === 'waiting').reason).toBe('PFM crown 36 fitting');
+    expect(todayRows(db).find((r) => r.pid === cur.pid && r.st === 'waiting').reason).toBe('PFM crown 36 fixing');
   });
   it('the tablet tells someone already checked in, and 0091 numbers are cleaned', () => {
     expect(addToQueue(db, 'p1', 'Tablet').ok).toBe(false);

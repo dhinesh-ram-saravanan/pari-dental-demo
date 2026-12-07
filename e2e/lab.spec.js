@@ -21,7 +21,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Zirconia crown · ₹10,000' });
   await expect(page.getByLabel('Step for treatment 2')).toHaveValue('measure');
   await page.getByLabel('Teeth for treatment 2').fill('36');
-  await expect(page.getByText('Reception books the fitting at checkout')).toBeVisible();
+  await expect(page.getByText('Reception books the fixing at checkout')).toBeVisible();
   await page.getByRole('button', { name: '+ Add treatment' }).click();
   await page.getByLabel('Treatment 3', { exact: true }).selectOption({ label: 'Scaling & polishing · ₹1,200' });
   await page.getByLabel('Step for treatment 3').selectOption('later');
@@ -29,14 +29,14 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over');
 
-  // 2 · Reception checks out and books the fitting straight away, 5 lab working days ahead.
+  // 2 · Reception checks out and books the fixing straight away, 5 lab working days ahead.
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('measurement taken');
-  await expect(sheet).toContainText('book the fitting now');
+  await expect(sheet).toContainText('book the fixing now');
   await expect(sheet.getByRole('button', { name: 'Book now' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(sheet.getByLabel('Reason')).toHaveValue('Zirconia crown 36 fitting');
+  await expect(sheet.getByLabel('Reason')).toHaveValue('Zirconia crown 36 fixing');
   const lab5 = (() => { const d = new Date(); let n = 5; while (n) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d.toLocaleDateString('en-CA'); })();
   expect(await sheet.getByLabel('Date').inputValue()).toBe(lab5);
   await expect(sheet).not.toContainText('Scaling');
@@ -53,7 +53,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   const mine = page.locator('li.fd', { hasText: 'Lakshmi Ramesh' });
   await expect(send.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toHaveAttribute('data-lab', 'new');
   await expect(mine.locator('.labtrail .done')).toHaveText(['✓ Measured ' + new Date().toLocaleDateString('en-GB').slice(0, 5)]);
-  await expect(mine.locator('.labtrail')).toContainText('Fitting booked'); // booked before it even left
+  await expect(mine.locator('.labtrail')).toContainText('Fixing booked'); // booked before it even left
   await page.screenshot({ path: 'screenshots/lab-1-to-send.png', fullPage: true });
 
   // 4 · Lab told, then the lab collects it.
@@ -64,7 +64,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await expect(out.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toHaveAttribute('data-lab', 'picked');
   await expect(mine.locator('.labtrail')).toContainText('✓ Picked up');
   await expect(mine.locator('.tm')).toContainText('due');
-  await page.getByRole('link', { name: /^Calendar/ }).click();
+  await page.getByRole('link', { name: /^Appointments calendar/ }).click();
   await expect(page.getByTestId('to-call')).not.toContainText('Lakshmi Ramesh'); // nobody is rung while the lab has it
   await page.getByRole('link', { name: /^Lab work/ }).click();
   await page.screenshot({ path: 'screenshots/lab-2-with-lab.png', fullPage: true });
@@ -85,9 +85,9 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   // 5 · It comes back early. The patient is rung and offered an earlier slot.
   await mine.getByRole('button', { name: 'Received back' }).click();
   await expect(back.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toHaveAttribute('data-lab', 'arrived');
-  await expect(mine.getByRole('button', { name: 'Move fitting' })).toBeVisible();
+  await expect(mine.getByRole('button', { name: 'Move fixing' })).toBeVisible();
   await page.screenshot({ path: 'screenshots/lab-3-back.png', fullPage: true });
-  await page.getByRole('link', { name: /^Calendar/ }).click();
+  await page.getByRole('link', { name: /^Appointments calendar/ }).click();
   const call = page.getByTestId('to-call').locator('li', { hasText: 'Lakshmi Ramesh' });
   await expect(call).toContainText('offer an earlier slot');
   await call.getByRole('button', { name: /More actions/ }).click();
@@ -104,7 +104,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await expect(mine.locator('.labtrail')).toContainText('✓ Patient told');
   await expect(mine.getByRole('button', { name: 'Patient told' })).toHaveCount(0);
 
-  // 6 · The patient comes; the doctor's screen is ready for the fitting; the doctor's screen is ready for the fitting.
+  // 6 · The patient comes; the doctor's screen is ready for the fixing; the doctor's screen is ready for the fixing.
   await page.getByRole('link', { name: 'Front desk' }).click();
   await page.getByLabel('Find a patient').fill('Lakshmi');
   await page.getByTestId('search-results').getByRole('button', { name: 'Add to today' }).click();
@@ -119,9 +119,9 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(page.getByRole('button', { name: 'Tooth 36, Crown' })).toHaveCount(0); // chair is free now
   await page.goto('/#/calendar');
-  for (let i = 0; i < 2; i++) { await expect(page.getByTestId('bookings')).not.toContainText('Lakshmi Ramesh'); await page.getByRole('button', { name: 'Next week' }).click(); } // the held fitting slot was freed
+  for (let i = 0; i < 2; i++) { await expect(page.getByTestId('bookings')).not.toContainText('Lakshmi Ramesh'); await page.getByRole('button', { name: 'Next week' }).click(); } // the held fixing slot was freed
   await page.getByRole('link', { name: /Lab work/ }).click();
-  await page.getByRole('button', { name: /Show fitted \(1\)/ }).click();
+  await page.getByRole('button', { name: /Show fixed \(1\)/ }).click();
   await expect(page.locator('li.fd[data-lab=fitted]')).toContainText('Lakshmi Ramesh');
   await page.goto('/#/patients/p1');
   await page.getByText('Tooth chart and treatment plans').click();
@@ -155,7 +155,7 @@ test('reception adds a lab item by hand', async ({ page }) => {
   await expect(mine).toContainText('Complete denture');
   await expect(mine).toContainText('added at the desk');
   await mine.getByRole('button', { name: 'Received back' }).click();
-  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Fathima Begum' }).getByRole('button', { name: 'Book fitting' })).toBeVisible();
+  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Fathima Begum' }).getByRole('button', { name: 'Book fixing' })).toBeVisible();
 });
 
 test('mistakes can be undone: the doctor takes a visit back, reception reopens a checkout', async ({ page }) => {
@@ -183,7 +183,7 @@ test('mistakes can be undone: the doctor takes a visit back, reception reopens a
   await expect(row(page, 'Lakshmi Ramesh')).toHaveAttribute('data-status', 'checkout');
 
   // Calendar: earlier days can be opened; a typed name works as a signature.
-  await page.getByRole('link', { name: 'Calendar' }).click();
+  await page.getByRole('link', { name: 'Appointments calendar' }).click();
   await page.getByRole('button', { name: 'Previous week' }).click();
   await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   await page.goto('/#/register');

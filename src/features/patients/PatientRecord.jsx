@@ -9,7 +9,7 @@ import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { bal } from '../billing/balance.js';
 import { deletePayment, payDue } from '../billing/payments.js';
 import { addToQueue } from '../front-desk/queue.js';
-import { RecordPrint } from './RecordPrint.jsx';
+import { printCase } from './RecordPrint.jsx';
 
 export default function PatientRecord({ id }) {
   const db = useDb(), rec = useUi().role === 'reception', p = P(db, id);
@@ -19,7 +19,7 @@ export default function PatientRecord({ id }) {
   return (
     <>
       <Head title={`${p.title} ${p.name}`} sub={p.cat === 'o' ? 'Orthodontics' : 'General'}>
-        <button type="button" className="btn ghost" onClick={() => setUi({ print: <RecordPrint db={db} p={p} /> })}>Print</button>
+        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Case sheet</button>
         {!rec && <button type="button" className="btn primary" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button>}
         {rec && <>
           <button type="button" className="btn ghost" onClick={() => go('/register/' + p.id)}>Edit form</button>

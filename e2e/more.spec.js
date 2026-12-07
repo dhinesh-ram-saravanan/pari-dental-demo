@@ -134,7 +134,7 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   await expect(toast(page)).toContainText('Booked Vimala R at 12:00');
 
   // Move it, then cancel it.
-  await page.getByRole('link', { name: 'Calendar' }).click();
+  await page.getByRole('link', { name: 'Appointments calendar' }).click();
   await page.getByRole('button', { name: /^Sat|^Sun|^Mon|^Tue|^Wed|^Thu|^Fri/ }).first().click(); // tomorrow
   const booking = page.getByTestId('bookings').locator('li', { hasText: 'Vimala R' });
   await booking.getByRole('button', { name: /More actions/ }).click();
@@ -175,7 +175,7 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   await sheet.getByRole('button', { name: 'Nothing today' }).click();
   await sheet.getByRole('button', { name: 'Remind later' }).click();
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(toast(page)).toContainText('Saved · Karthik Raja');
+  await expect(toast(page)).toContainText('Checkout: Karthik Raja');
   await page.getByRole('link', { name: 'Team' }).click();
   await expect(page.locator('tr', { has: page.getByLabel('Name of Dr. Arun') }).locator('td.num')).toHaveText('1'); // patients handled
 });
@@ -226,7 +226,7 @@ test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic sett
   await page.getByRole('radio', { name: 'Settings' }).click();
   await page.getByRole('textbox', { name: 'Phone', exact: true }).fill('044 2222 3333');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(toast(page)).toContainText('Saved');
+  await expect(toast(page)).toContainText('Clinic details saved');
   await axe(page);
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Reset demo data' }).click();

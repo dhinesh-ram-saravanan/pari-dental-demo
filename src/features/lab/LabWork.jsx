@@ -7,7 +7,7 @@ import { P, findPatients } from '../../shared/patients.js';
 import Menu from '../../shared/ui/Menu.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { Field } from '../../shared/ui/controls.jsx';
-import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, fittingBooked, labItemErrors, labOverdue, labText, labTrail, markArrived, setLabDetails } from './lab.js';
+import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, fittingBooked, labItemErrors, labOverdue, labText, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
 
 const dm = (d) => fmtS(d).slice(0, 5);
 
@@ -70,7 +70,7 @@ export default function LabWork() {
   const arrived = by('arrived'), fitted = by('fitted').sort((a, b) => b.fittedOn.localeCompare(a.fittedOn));
   const row = (o) => {
     const p = P(db, o.pid), appt = o.status !== 'fitted' && fittingBooked(db, o), told = !!o.calledOn;
-    const ready = `Hello ${p.name}, your ${o.name.toLowerCase()} has arrived at ${db.clinic.name}. ${appt ? 'Your fitting is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${appt ? '.' : ' to fix a time for fitting.'} Thank you.`;
+    const ready = `Hello ${p.name}, your ${o.name} has arrived at ${db.clinic.name}. ${appt ? 'Your fixing is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${appt ? '.' : ' to choose a time for fixing.'} Thank you.`;
     return (
       <li className="fd" key={o.id} data-lab={o.status}>
         <span className={'tm' + (late.has(o.id) ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
@@ -80,8 +80,8 @@ export default function LabWork() {
         <span className="st" />
         <span className="acts">
           {NEXT[o.status] && <button type="button" className="btn sm primary" onClick={() => run((d) => advanceLab(d, o.id))}>{NEXT[o.status]}</button>}
-          {o.status === 'arrived' && !told && <button type="button" className="btn sm primary" onClick={() => { run((d) => { d.labOrders.find((x) => x.id === o.id).calledOn = t; return { ok: true, msg: `${p.name} told that the ${o.name.toLowerCase()} is in` }; }); }}>Patient told</button>}
-          {o.status === 'arrived' && <button type="button" className={'btn sm' + (told && !appt ? ' primary' : '')} onClick={() => setUi({ book: appt ? { resched: appt.id } : { pid: p.id, reason: `${labText(o)} fitting`, date: t } })}>{appt ? 'Move fitting' : 'Book fitting'}</button>}
+          {o.status === 'arrived' && !told && <button type="button" className="btn sm primary" onClick={() => run((d) => markTold(d, o.id))}>Patient told</button>}
+          {o.status === 'arrived' && <button type="button" className={'btn sm' + (told && !appt ? ' primary' : '')} onClick={() => setUi({ book: appt ? { resched: appt.id } : { pid: p.id, reason: `${labText(o)} fixing`, date: t } })}>{appt ? 'Move fixing' : 'Book fixing'}</button>}
           {o.status !== 'fitted' && <Menu label={`More actions for ${p.name}`} items={[
             ...(o.status === 'arrived' ? contactItems(p, ready) : []),
             { label: 'Supplier, due date and charge', onClick: () => setEdit(o.id) },
@@ -97,13 +97,13 @@ export default function LabWork() {
   const eo = edit && db.labOrders.find((o) => o.id === edit);
   return (
     <div className="calm fdesk">
-      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by the lab, from the doctor’s measurement to the fitting.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
-      <p className="flowline">Measurement taken → <b>Lab told</b> → <b>Picked up</b> → <b>Received back</b> → <b>Patient told</b> → Fitted. Press the button on a row when that step happens.</p>
+      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by the lab, from the doctor’s measurement to the fixing.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
+      <p className="flowline">Measurement taken → <b>Lab told</b> → <b>Picked up</b> → <b>Received back</b> → <b>Patient told</b> → Fixed. Press the button on a row when that step happens.</p>
       {section('To send to the lab', send, 'lab-send', 'Nothing waiting to be sent.')}
       {section('With the lab', out, 'lab-out', 'Nothing with the lab right now.', { marginTop: 28 })}
-      {section('Back at the clinic, to be fitted', arrived, 'lab-arrived', 'Nothing waiting to be fitted.', { marginTop: 28 })}
+      {section('Back at the clinic, to be fixed', arrived, 'lab-arrived', 'Nothing waiting to be fixed.', { marginTop: 28 })}
       {fitted.length > 0 && <>
-        <button type="button" className="linkbtn" style={{ margin: '14px 0 0' }} aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} fitted ({fitted.length})</button>
+        <button type="button" className="linkbtn" style={{ margin: '14px 0 0' }} aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} fixed ({fitted.length})</button>
         {showDone && <ul className="rows fdl lab">{fitted.map(row)}</ul>}
       </>}
       {eo && <Details db={db} o={eo} onClose={() => setEdit(null)} />}

@@ -101,7 +101,7 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   let asked = '';
   page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
   await page.getByRole('button', { name: '+ Amoxicillin 500mg' }).click();
-  expect(asked).toContain('allergic to Penicillin');
+  expect(asked).toContain('allergy noted: Penicillin');
   await expect(page.getByLabel('Prescription')).toHaveValue('');
   await page.getByRole('button', { name: '+ Paracetamol 650mg' }).click();
   await expect(page.getByLabel('Prescription')).toHaveValue(/Paracetamol/);
@@ -117,13 +117,13 @@ test('print layouts: record is two A4 sheets, register is one landscape page, re
   let wide = 0; // how far the widest printed table sticks out of its page, in px
   const pages = async (name) => { await page.emulateMedia({ media: 'print' }); wide = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('#print table')].map((t) => t.scrollWidth - t.parentElement.clientWidth))); await page.screenshot({ path: `screenshots/print-${name}.png`, fullPage: true }); const pdf = await page.pdf({ path: `screenshots/print-${name}.pdf`, preferCSSPageSize: true, format: 'A4' }); await page.emulateMedia({ media: 'screen' }); return (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length; };
   await fresh(page, '/#/patients/p1');
-  await page.getByRole('button', { name: 'Print' }).click();
-  await expect(page.locator('#print .pg')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Case sheet' }).click();
+  await expect(page.locator('#print .lpage')).toHaveCount(1);
   expect(await pages('record')).toBe(2);
 
   await page.goto('/#/patients/treatment');
   await page.getByRole('button', { name: 'This month' }).click();
-  await page.getByRole('button', { name: 'Print' }).click();
+  await page.getByRole('button', { name: 'Print or save PDF' }).click();
   await expect(page.locator('#print .rpage.wide')).toHaveCount(1);
   const reg = await pages('register');
   expect(reg).toBeGreaterThanOrEqual(1);

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { fmtD, today } from '../../core/format.js';
 import { go, toast, update, useDb } from '../../core/store.js';
 import { linkTarget, waUrl } from '../../shared/contact.js';
-import { addToQueue, tq } from '../front-desk/queue.js';
+import { tq } from '../front-desk/queue.js';
 import RegForm from './RegForm.jsx';
 import { packForm } from './handoff.js';
-import { MOBILE, emptyP, mobileDigits, savePatient } from './validation.js';
+import { MOBILE, checkInSelf, emptyP, mobileDigits, savePatient } from './validation.js';
 
 // Patient-facing: the tablet at the desk (#/tablet) and the phone form behind the QR code (#/form).
 export default function Kiosk({ qr }) {
@@ -21,8 +21,8 @@ export default function Kiosk({ qr }) {
   const restart = () => setK({ step: 'start', mobile: '' });
   // The desk tablet goes back to the welcome screen for the next patient.
   useEffect(() => { if (qr || k.step !== 'done') return; const t = setTimeout(restart, 15000); return () => clearTimeout(t); }, [qr, k.step]);
-  const queue = (pid, name, link) => {
-    const r = update((d) => addToQueue(d, pid, qr ? 'QR' : 'Tablet'));
+  const queue = (pid, name, link, isNew) => {
+    const r = update((d) => checkInSelf(d, pid, qr, isNew));
     const token = r.token || tq(db).find((x) => x.pid === pid && x.status !== 'done')?.token || '–';
     setK({ step: 'done', token, name: name.split(' ')[0], link, already: !r.ok });
     window.scrollTo(0, 0);
@@ -54,7 +54,7 @@ export default function Kiosk({ qr }) {
   );
   if (k.step === 'form') return (
     <div className="kiosk" style={{ maxWidth: 760 }}><h1>Patient form</h1><p className="sub">{db.clinic.name} · {fmtD(today())}</p>
-      <RegForm kiosk self={qr} initial={{ ...emptyP(), mobile: k.mobile }} onSave={(r) => { const p = update((d) => savePatient(d, r, { verified: false })); queue(p.id, p.name, location.href.split('#')[0] + '#/form-in/' + packForm(r)); }} />{exit}
+      <RegForm kiosk self={qr} initial={{ ...emptyP(), mobile: k.mobile }} onSave={(r) => { const { p, isNew } = update((d) => { const n = d.patients.length, p = savePatient(d, r, { verified: false }); return { p, isNew: d.patients.length > n }; }); queue(p.id, p.name, location.href.split('#')[0] + '#/form-in/' + packForm(r), isNew); }} />{exit}
     </div>
   );
   return (

@@ -8,7 +8,7 @@ import { addDays, today, uid } from '../../core/format.js';
 //   picked   the lab has collected it; due back in 5 lab working days
 //   arrived  back at the clinic; the patient is told and comes for the fitting
 //   fitted   done
-export const LAB_STAGE = { new: 'Call the lab', called: 'Waiting for pickup', picked: 'With the lab', arrived: 'Back, to be fitted', fitted: 'Fitted', cancelled: 'Cancelled' };
+export const LAB_STAGE = { new: 'Call the lab', called: 'Waiting for pickup', picked: 'With the lab', arrived: 'Back, to be fixed', fitted: 'Fixed', cancelled: 'Cancelled' };
 export const atLab = (o) => o.status === 'new' || o.status === 'called' || o.status === 'picked'; // not back yet
 // The lab collects and returns on weekdays only: n working days after `from`.
 export function labDue(from, n = 5) { let d = from; while (n > 0) { d = addDays(d, 1); const wd = new Date(d + 'T00:00:00').getDay(); if (wd !== 0 && wd !== 6) n--; } return d; }
@@ -28,9 +28,11 @@ export const labToCall = (db) => db.labOrders.filter((o) => o.status === 'arrive
 export function labTrail(db, o) {
   const a = fittingBooked(db, o), back = o.status === 'arrived' || o.status === 'fitted';
   return [['Measured', o.measuredOn, true], ['Lab told', o.calledLabOn, o.status !== 'new'], ['Picked up', o.pickedOn, !['new', 'called'].includes(o.status)],
-    [back ? 'Back' : 'Due back', back ? o.arrivedOn : o.expected, back], ['Patient told', o.calledOn, !!o.calledOn], [a && o.status !== 'fitted' ? 'Fitting booked' : 'Fitted', o.status === 'fitted' ? o.fittedOn : a?.date || '', o.status === 'fitted']];
+    [back ? 'Back' : 'Due back', back ? o.arrivedOn : o.expected, back], ['Patient told', o.calledOn, !!o.calledOn], [a && o.status !== 'fitted' ? 'Fixing booked' : 'Fixed', o.status === 'fitted' ? o.fittedOn : a?.date || '', o.status === 'fitted']];
 }
 export const labText = (o) => o.name + (o.teeth?.length ? ' ' + o.teeth.join(',') : '');
+// for messages and the log: "PFM crown 46 for Ashok Rajan"
+const itemFor = (db, o) => `${labText(o)} for ${db.patients.find((p) => p.id === o.pid)?.name || 'a patient'}`;
 
 export function createLabOrder(db, { pid, svc, teeth, caseId, itemId }) {
   const last = [...db.labOrders].reverse().find((o) => o.svcId === svc.id && o.lab) || [...db.labOrders].reverse().find((o) => o.lab);
@@ -68,15 +70,15 @@ export function setLabDetails(db, id, { lab, expected, cost }) {
     o.expenseId = uid(); o.cost = +cost;
     db.expenses.push({ id: o.expenseId, date: today(), category: 'Lab', item: `${labText(o)} · lab work`, amount: +cost, vendor: o.lab });
   }
-  return { ok: true, msg: 'Lab details saved' };
+  return { ok: true, msg: `Lab details saved: ${itemFor(db, o)}` };
 }
 const GONE = { ok: false, msg: 'That lab item was changed on another screen' };
 // One step forward: lab told → picked up → back at the clinic.
 export function advanceLab(db, id) {
   const o = find(db, id), t = today();
   if (!o || !atLab(o)) return GONE;
-  if (o.status === 'new') { Object.assign(o, { status: 'called', calledLabOn: t }); return { ok: true, msg: `Lab told about ${labText(o)}. Mark it picked up when they collect it.` }; }
-  if (o.status === 'called') { Object.assign(o, { status: 'picked', pickedOn: t, expected: labDue(t) }); return { ok: true, msg: `${labText(o)} picked up by the lab. Due back in 5 working days.` }; }
+  if (o.status === 'new') { Object.assign(o, { status: 'called', calledLabOn: t }); return { ok: true, msg: `Lab told about ${itemFor(db, o)}. Mark it picked up when they collect it.` }; }
+  if (o.status === 'called') { Object.assign(o, { status: 'picked', pickedOn: t, expected: labDue(t) }); return { ok: true, msg: `${itemFor(db, o)} picked up by the lab. Due back in 5 working days.` }; }
   return markArrived(db, id);
 }
 // Back at the clinic (from any earlier step, filling in the dates that were skipped).
@@ -84,7 +86,7 @@ export function markArrived(db, id) {
   const o = find(db, id), t = today();
   if (!o || !atLab(o)) return GONE;
   Object.assign(o, { status: 'arrived', calledLabOn: o.calledLabOn || t, pickedOn: o.pickedOn || t, arrivedOn: t, calledOn: '' });
-  return { ok: true, msg: `${labText(o)} is back. Tell the patient: they are on the call list.` };
+  return { ok: true, msg: `${itemFor(db, o)} is back. Tell the patient: they are on the call list.` };
 }
 // One step back, for a button pressed by mistake.
 export function backLab(db, id) {
@@ -94,6 +96,18 @@ export function backLab(db, id) {
   else if (o.status === 'picked') Object.assign(o, { status: 'called', pickedOn: '' });
   else if (o.status === 'called') Object.assign(o, { status: 'new', calledLabOn: '' });
   else return GONE;
-  return { ok: true, msg: `${labText(o)} moved back to “${LAB_STAGE[o.status]}”` };
+  return { ok: true, msg: `${itemFor(db, o)} moved back to “${LAB_STAGE[o.status]}”` };
 }
-export function cancelLab(db, id) { const o = find(db, id); if (o) o.status = 'cancelled'; return { ok: !!o, msg: 'Lab item cancelled' }; }
+export function cancelLab(db, id) {
+  const o = find(db, id);
+  if (!o) return GONE;
+  o.status = 'cancelled';
+  return { ok: true, msg: `Lab item cancelled: ${itemFor(db, o)}` };
+}
+// Reception has told the patient it is back.
+export function markTold(db, id) {
+  const o = find(db, id);
+  if (!o || o.status !== 'arrived') return GONE;
+  o.calledOn = today();
+  return { ok: true, msg: `Patient told: ${itemFor(db, o)} is back` };
+}

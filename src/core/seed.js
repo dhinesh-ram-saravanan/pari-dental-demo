@@ -20,7 +20,7 @@ export function seed() {
     S('o', 'Ceramic braces package', 50000, ''), S('o', 'Self-ligating braces package', 60000, ''), S('o', 'Clear aligners package', 120000, ''),
     S('o', 'Monthly adjustment', 0, '', 'Wire changed, elastics advised.'), S('o', 'Removable appliance', 6000, ''), S('o', 'Debonding', 0, ''), S('o', 'Retainer', 4000, '')];
   const sv = (n) => services.find((s) => s.name === n);
-  // made by an outside lab: measurement first, fitting when it comes back
+  // made by an outside lab: measurement first, fixing when it comes back
   ['PFM crown', 'Zirconia crown', 'Removable partial denture', 'Complete denture', 'Clear aligners package', 'Removable appliance', 'Retainer'].forEach((n) => { sv(n).lab = true; });
   const NAMES = [['Mrs.', 'Lakshmi Ramesh', 'F'], ['Mr.', 'Arjun Selvam', 'M'], ['Mrs.', 'Meena Krishnan', 'F'], ['Mr.', 'Karthik Raja', 'M'], ['Mrs.', 'Fathima Begum', 'F'], ['Mr.', 'S. Manoharan', 'M'], ['Ms.', 'Priya Venkatesh', 'F'], ['Mr.', 'Ganesh Kumar', 'M'], ['Ms.', 'Divya Subramanian', 'F'], ['Mr.', 'Ravi Shankar', 'M'],
     ['Ms.', 'Kavya Murugan', 'F'], ['Mr.', 'Senthil Nathan', 'M'], ['Mrs.', 'Anitha Balaji', 'F'], ['Mr.', 'Harish Prabhu', 'M'], ['Mrs.', 'Revathi Sundaram', 'F'], ['Mr.', 'Mohammed Irfan', 'M'], ['Mrs.', 'Sangeetha Mohan', 'F'], ['Mr.', 'Vignesh Kumar', 'M'], ['Mrs.', 'Kavitha Ramesh', 'F'], ['Mr.', 'Balaji Venkat', 'M'],
@@ -111,7 +111,7 @@ export function seed() {
   q.forEach((x) => { if (x.status !== 'waiting') { const m = +x.time.slice(0, 2) * 60 + +x.time.slice(3) + 8; x.inTime = hm(m); if (x.status !== 'in') x.outTime = hm(m + 22); } });
   visits.filter((v) => v.date === t).forEach((v) => { const x = q.find((y) => y.pid === v.pid); if (x) { v.inTime = x.inTime; v.outTime = x.outTime; } });
   // still to arrive
-  A('p9', t, '12:00', 'Scaling'); A('p20', t, '17:00', 'RCT sitting 2'); A('p24', t, '18:30', 'Review'); A('p28', d(1), '10:00', 'Crown fitting'); A('p31', d(1), '17:30', 'Extraction');
+  A('p9', t, '12:00', 'Scaling'); A('p20', t, '17:00', 'RCT sitting 2'); A('p24', t, '18:30', 'Review'); A('p28', d(1), '10:00', 'Crown fixing'); A('p31', d(1), '17:30', 'Extraction');
   // Lakshmi's plan for today, in the chair
   C('p1', 'g', 'Sensitivity – 25', [['Consultation'], ['Composite filling', ['25']]], 1, t);
   const expenses = [], m0 = t.slice(0, 8) + '01', inMonth = (n) => (d(n) < m0 ? m0 : d(n));
@@ -151,7 +151,7 @@ export function seed() {
       calledLabOn: [d(-8), '', d(-10)][n], pickedOn: [d(-7), '', d(-9)][n], arrivedOn: n === 2 ? d(-1) : '', fittedOn: '' });
   });
   const db = { seededOn: t, clinic, labOrders, services, patients, cases, visits, payments, appointments, queue: q, charts, expenses, approvals, inventory, invLog, reports: [],
-    staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, nextReg: 6001 + NAMES.length + 1 };
+    staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, logs: [], nextReg: 6001 + NAMES.length + 1 };
   // one sample report
   const rp = patients.find((x) => visits.some((v) => v.pid === x.id && v.services.some((s) => /Extraction/.test(s.name))));
   if (rp) db.reports.push({ id: uid(), pid: rp.id, date: d(-3), ...repDefaults(db, rp), sigMode: 'none', sig: null });

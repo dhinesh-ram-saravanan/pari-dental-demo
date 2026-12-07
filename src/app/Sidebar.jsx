@@ -3,10 +3,10 @@ import { getTheme, go, setTheme, setUi, useDb, useUi } from '../core/store.js';
 import Icon from './icons.jsx';
 import { navCounts } from './navCounts.js';
 
-const LABELS = { '/front-desk': 'Front desk', '/calendar': 'Calendar', '/doctor': 'Today', '/overview': 'Overview', '/patients/treatment': 'Patient register', '/patients/info': 'Patient information', '/inventory': 'Inventory', '/lab': 'Lab work', '/reports': 'Reports', '/team': 'Team', '/clinic': 'Clinic' };
+const LABELS = { '/front-desk': 'Front desk', '/calendar': 'Appointments calendar', '/doctor': 'Today', '/overview': 'Overview', '/patients/treatment': 'Patient register', '/patients/info': 'Patient information', '/inventory': 'Inventory', '/lab': 'Lab work', '/reports': 'Reports', '/team': 'Team', '/clinic': 'Clinic', '/logs': 'Logs' };
 const NAV = {
-  reception: ['/front-desk', '/calendar', '/lab', '#Patients', '/patients/treatment', '/patients/info', '#Clinic', '/inventory', '/reports', '/team'],
-  doctor: ['/doctor', '/overview', '#Patients', '/patients/treatment', '/patients/info', '#Clinic', '/lab', '/reports', '/inventory', '/clinic'],
+  reception: ['/front-desk', '/calendar', '#Patients', '/patients/treatment', '/patients/info', '/lab', '/inventory', '/reports', '/team', '/logs'],
+  doctor: ['/doctor', '/overview', '#Patients', '/patients/treatment', '/patients/info', '/lab', '/reports', '/inventory', '/logs', '/clinic'],
 };
 export const HOME = { reception: '/front-desk', doctor: '/doctor' };
 
@@ -22,8 +22,7 @@ export function Sidebar({ route }) {
       <nav id="nav" aria-label="Main">
         {NAV[ui.role].filter((k) => !k.startsWith('/patients') || open).map((k) => k === '#Patients'
           ? <button key={k} type="button" className="navgrp tog" aria-expanded={open} onClick={() => { if (open && inPatients) go(HOME[ui.role]); setUi({ pOpen: !open }); }}><Icon name="patients" /><span>Patients</span><i>{open ? '▾' : '▸'}</i></button>
-          : k[0] === '#' ? <div key={k} className="navgrp">{k.slice(1)}</div>
-            : <a key={k} href={'#' + k} className={(k.startsWith('/patients') ? 'sub ' : '') + (active(k) ? 'on' : '')} aria-current={active(k) ? 'page' : undefined}><Icon name={k.split('/').pop()} />{LABELS[k]}{counts[k] ? <span className="count">{counts[k]}</span> : null}</a>)}
+          : <a key={k} href={'#' + k} className={(k.startsWith('/patients') ? 'sub ' : '') + (active(k) ? 'on' : '')} aria-current={active(k) ? 'page' : undefined}><Icon name={k.split('/').pop()} />{LABELS[k]}{counts[k] ? <span className="count">{counts[k]}</span> : null}</a>)}
       </nav>
       <div className="who">
         <div className="lbl">Using the system as</div>

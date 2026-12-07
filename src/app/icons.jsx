@@ -11,6 +11,7 @@ const PATHS = {
   lab: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9',
   reports: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
   clinic: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  logs: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01M4 3v18',
   patients: 'M16 19c0-2.8-2.7-5-6-5s-6 2.2-6 5M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM17 4.5a3 3 0 0 1 0 6M21 19c0-2.2-1.4-4-3.5-4.7',
 };
 export default function Icon({ name }) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { addDays, fmtS, today } from '../../core/format.js';
-import { go, run, setUi, toast, update, useDb, useUi } from '../../core/store.js';
+import { go, run, setUi, useDb, useUi } from '../../core/store.js';
 import { PatientName } from '../../shared/PatientBits.jsx';
 import { contactItems, linkTarget, remind, waLink } from '../../shared/contact.js';
 import { P } from '../../shared/patients.js';
@@ -24,8 +24,8 @@ export default function Calendar() {
   // One row per patient to ring: lab work arrived, a missed booking, or a follow-up the doctor asked for.
   const fuRow = (e, isCalled) => {
     const p = P(db, e.pid), od = e.kind !== 'lab' && e.due < t, dm = (d) => fmtS(d).slice(0, 5);
-    const msg = e.kind === 'lab' ? `Hello ${p.name}, your ${e.book.replace(' fitting', '').toLowerCase()} has arrived at ${db.clinic.name}. ${e.apptId ? 'Your fitting is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${e.apptId ? '.' : ' to fix a time for fitting.'} Thank you.` : remind(db, p, e.kind === 'missed' ? t : e.due, e.book);
-    const closeIt = e.kind === 'lab' ? { label: 'Open lab work', onClick: () => go('/lab') } : { label: 'No visit needed', onClick: () => { update((d) => entryClose(d, e)); toast('Removed from the call list'); } };
+    const msg = e.kind === 'lab' ? `Hello ${p.name}, your ${e.book.replace(/ (fixing|fitting)$/, '')} has arrived at ${db.clinic.name}. ${e.apptId ? 'Your fixing is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${e.apptId ? '.' : ' to choose a time for fixing.'} Thank you.` : remind(db, p, e.kind === 'missed' ? t : e.due, e.book);
+    const closeIt = e.kind === 'lab' ? { label: 'Open lab work', onClick: () => go('/lab') } : { label: 'No visit needed', onClick: () => run((d) => entryClose(d, e)) };
     // a missed booking is moved to a new slot; the others get a fresh booking with the reason filled in
     const book = () => setUi({ book: e.kind === 'missed' ? { resched: e.id } : e.apptId ? { resched: e.apptId } : { pid: p.id, reason: e.book } });
     return (
@@ -33,10 +33,10 @@ export default function Calendar() {
         <span className={'tm' + (od && !isCalled ? ' lt' : '')}>{isCalled ? dm(e.calledOn) : e.kind === 'lab' ? 'Lab' : e.kind === 'missed' ? 'Missed' : od ? 'Overdue' : e.due === t ? 'Today' : dm(e.due)}{!isCalled && (od || e.kind === 'lab') && <small>{e.kind === 'lab' ? 'arrived' : dm(e.due)}</small>}{isCalled && <small>called</small>}</span>
         <span className="who2"><PatientName p={p} /> <span className="rs">{e.reason}</span></span><span />
         <span className="acts">
-          <button type="button" className={'btn sm' + (isCalled || e.kind === 'lab' ? ' primary' : '')} onClick={book}>{e.apptId ? 'Move earlier' : e.kind === 'lab' ? 'Book fitting' : e.kind === 'missed' ? 'Rebook' : 'Book'}</button>
+          <button type="button" className={'btn sm' + (isCalled || e.kind === 'lab' ? ' primary' : '')} onClick={book}>{e.apptId ? 'Move earlier' : e.kind === 'lab' ? 'Book fixing' : e.kind === 'missed' ? 'Rebook' : 'Book'}</button>
           <Menu label={`More actions for ${p.name}`} items={isCalled
-            ? [...contactItems(p, msg, ' again'), { label: 'Move back to “To call”', onClick: () => update((d) => entryCalled(d, e, false)) }, closeIt]
-            : [...contactItems(p, msg), { label: e.apptId ? 'Told, keeping the booked date' : 'Mark as called', onClick: () => { update((d) => entryCalled(d, e)); toast(e.apptId ? 'Noted. The fitting stays as booked.' : 'Moved to “Called, not booked yet”'); } }, closeIt]} />
+            ? [...contactItems(p, msg, ' again'), { label: 'Move back to “To call”', onClick: () => run((d) => entryCalled(d, e, false)) }, closeIt]
+            : [...contactItems(p, msg), { label: e.apptId ? 'Told, keeping the booked date' : 'Mark as called', onClick: () => run((d) => entryCalled(d, e)) }, closeIt]} />
         </span>
       </li>
     );
@@ -61,7 +61,7 @@ export default function Calendar() {
                   {/* sending the reminder is recorded, so nobody is reminded twice or missed */}
                   {a.status === 'booked' && a.date > t && p.mobile && (a.remindedOn
                     ? <span className="sm muted">Reminded {fmtS(a.remindedOn).slice(0, 5)}</span>
-                    : <a className="btn sm wa" href={waLink(p, remind(db, p, a.date, a.reason, a.time))} {...linkTarget(waLink(p, ''))} onClick={() => update((d) => markReminded(d, a.id))}>Remind</a>)}
+                    : <a className="btn sm wa" href={waLink(p, remind(db, p, a.date, a.reason, a.time))} {...linkTarget(waLink(p, ''))} onClick={() => run((d) => markReminded(d, a.id))}>Remind</a>)}
                   {a.status === 'booked' && <Menu label={`More actions for ${p.name}`} items={[...contactItems(p, remind(db, p, a.date, a.reason, a.time)), { label: 'Reschedule', onClick: () => setUi({ book: { resched: a.id } }) }, { label: 'Cancel booking', onClick: () => cancelAppt(a.id) }]} />}
                 </span>
               </li>

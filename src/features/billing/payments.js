@@ -14,7 +14,7 @@ export function deletePayment(db, id) {
   const x = db.payments.find((y) => y.id === id);
   if (!x || x.visitId) return GONE;
   db.payments = db.payments.filter((y) => y.id !== id);
-  return { ok: true, msg: `Payment of ${inr(x.amount)} removed` };
+  return { ok: true, msg: `Payment of ${inr(x.amount)} (${x.mode}) from ${P(db, x.pid).name} removed` };
 }
 
 export function decideApproval(db, id, approve) {
@@ -22,7 +22,8 @@ export function decideApproval(db, id, approve) {
   if (!ap || ap.status !== 'pending') return GONE;
   ap.status = approve ? 'approved' : 'kept';
   if (approve) SV(db, ap.svcId).price = ap.price;
-  return { ok: true, msg: approve ? `${ap.name} is now ${inr(ap.price)}` : `${ap.name} stays at ${inr(ap.old)}` };
+  const who = P(db, ap.pid)?.name || 'a patient';
+  return { ok: true, msg: approve ? `${ap.name} is now ${inr(ap.price)} (as charged to ${who})` : `${ap.name} stays at ${inr(ap.old)} (${who} was charged ${inr(ap.price)})` };
 }
 
 export const pendingAppr = (db) => db.approvals.filter((a) => a.status === 'pending');

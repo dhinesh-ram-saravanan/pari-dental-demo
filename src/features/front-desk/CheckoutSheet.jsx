@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NEXTS, PAY_MODES, slotsFor } from '../../core/constants.js';
 import { inr, sum, today, uid } from '../../core/format.js';
-import { getDb, run, setUi, toast, update, useDb, useUi } from '../../core/store.js';
+import { getDb, run, setUi, toast, useDb, useUi } from '../../core/store.js';
 import { linkTarget, remind, waLink } from '../../shared/contact.js';
 import { P, caseLine, svByName, treaters } from '../../shared/patients.js';
 import Modal from '../../shared/ui/Modal.jsx';
@@ -65,14 +65,14 @@ export default function CheckoutSheet() {
           <select aria-label="Role" style={{ width: 'auto' }} value={staff.role} onChange={(e) => setStaff({ ...staff, role: e.target.value })}><option>Junior doctor</option><option>Doctor</option></select>
           <button type="button" className="btn sm primary" onClick={() => {
             const n = staff.name.trim(); if (!n) return toast('Enter a name');
-            update((d) => d.staff.push({ id: uid(), name: n, role: staff.role, phone: '', active: true }));
-            set({ handled: n }); setStaff(null); toast(n + ' added to the team');
+            run((d) => { d.staff.push({ id: uid(), name: n, role: staff.role, phone: '', active: true }); return { ok: true, msg: `${n} added to the team (${staff.role.toLowerCase()}) at ${p.name}’s checkout` }; });
+            set({ handled: n }); setStaff(null);
           }}>Add</button>
         </div>
       )}
       {v.rx && <><div className="sec">Prescription</div><div className="row-actions"><div className="rx" style={{ flex: 1 }}>{v.rx}</div><button type="button" className="btn sm" onClick={() => setUi({ print: <RxPrint db={db} visit={v} /> })}>Print</button></div></>}
       <div className="sec">Next visit {v.suggest && <span style={{ textTransform: 'none', fontWeight: 500 }}>· doctor suggests {v.nextReason || 'review'} in {NEXTS.find((n) => n[0] === v.suggest)?.[1]}</span>}</div>
-      {co.lines.some((l) => l.step === 'Measurement taken') && <p className="labnote">Lab work: book the fitting now. The date allows the lab 5 working days (Monday to Friday); change it if needed. If it arrives sooner, the patient shows on the call list to be offered an earlier slot.</p>}
+      {co.lines.some((l) => l.step === 'Measurement taken') && <p className="labnote">Lab work: book the fixing now. The date allows the lab 5 working days (Monday to Friday); change it if needed. If it arrives sooner, the patient shows on the call list to be offered an earlier slot.</p>}
       <div className="chips">{[['book', 'Book now'], ['remind', 'Remind later'], ['none', 'Not needed']].map(([k, l]) => chip(co.nextMode === k, l, () => set({ nextMode: k })))}</div>
       {co.nextMode !== 'none' && (
         <div className="fgrid3">

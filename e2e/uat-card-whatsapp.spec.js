@@ -37,7 +37,7 @@ test('every patient name in reception’s lists opens the patient card, which cl
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // Calendar: bookings and the call list
-  await page.getByRole('link', { name: /^Calendar/ }).click();
+  await page.getByRole('link', { name: /^Appointments calendar/ }).click();
   await page.getByTestId('bookings').getByRole('button', { name: /^Show .*’s card$/ }).first().click();
   await expect(page.getByRole('dialog')).toContainText('Patient form · Reg.');
   await page.keyboard.press('Escape');

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 import { seed } from '../../core/seed.js';
-import { applyImport, exportRows, importCounts, parseSheet, xlDate } from './importExcel.js';
+import { payDue } from '../billing/payments.js';
+import { applyImport, exportRows, importCounts, importSheet, parseSheet, xlDate } from './importExcel.js';
+import { REG_HEAD, caseRows, registerRange, registerTable, setRemark, toCsv } from './register.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -58,5 +60,56 @@ describe('Excel import', () => {
     expect(back.find((r) => r.reg === 6001)).toMatchObject({ dob: p1.dob, name: p1.name, mobile: p1.mobile });
     expect(rows[0]).toMatchObject({ 'Reg No.': 5826, Date: '10/12/2025', Treatment: 'Scaling', DOB: '12/05/1996' });
     expect(rows.find((r) => r['Reg No.'] === 5827).DOB).toBe('');
+  });
+});
+
+describe('Patient register downloads and case sheet', () => {
+  const range = () => { const ds = db.visits.map((v) => v.date).sort(); return [ds[0], ds.at(-1)]; };
+  it('CSV and Excel get the same rows and columns as the screen', () => {
+    const rows = registerRange(db, ...range()), t = registerTable(rows);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(t[0]).toEqual(REG_HEAD);
+    expect(t.length).toBe(rows.length + 1);
+    t.slice(1).forEach((r, i) => {
+      expect(r.length).toBe(REG_HEAD.length);
+      expect(r[0]).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+      expect(r[1]).toBe(rows[i].reg); expect(r[2]).toBe(rows[i].name);
+      expect(r[12]).toBe(rows[i].pay); expect(r[13]).toBe(rows[i].bal);
+      expect(r[6]).toBe(rows[i].proc + (rows[i].planned ? ' (planned)' : ''));
+    });
+    // the Excel file is built from this same table: check it survives SheetJS
+    const back = XLSX.utils.sheet_to_json(XLSX.utils.aoa_to_sheet(t), { header: 1, defval: '' });
+    expect(back[1].slice(0, 3)).toEqual(t[1].slice(0, 3));
+  });
+  it('CSV quotes commas, quotes and new lines, and defuses formulas', () => {
+    const csv = toCsv([['Name', 'Remarks'], ['=HYPERLINK("x")', 'Paid, "cash"\nnext week'], [5826, '']]);
+    expect(csv).toBe('"Name","Remarks"\r\n"\'=HYPERLINK(""x"")","Paid, ""cash""\nnext week"\r\n"5826",""');
+  });
+  it('case sheet back lists each visit with its teeth, and the balance runs', () => {
+    const v = db.visits.find((x) => x.services.some((s) => s.teeth?.length) && x.stage !== 'checkout');
+    const rows = caseRows(db, v.pid), r = rows.find((x) => x.id === v.id);
+    expect(r.tooth).toBe([...new Set(v.services.flatMap((s) => s.teeth || []))].join(', '));
+    expect(r.done).toContain(v.services[0].name);
+    expect(r.done).not.toMatch(/^\d/);
+    expect(rows.at(-1).balance).toBe(rows.reduce((a, x) => a + x.charge - x.paid, 0));
+  });
+});
+
+describe('Log messages for patient actions', () => {
+  it('import says how many were added and updated', () => {
+    const rows = parseSheet([['Reg No'], [7001, '', 'Anu K'], [7002, '', 'Babu R']]);
+    expect(importSheet(db, rows)).toMatchObject({ ok: true, msg: 'Information sheet imported: 2 added, 0 updated' });
+    expect(importSheet(db, rows).msg).toBe('Information sheet imported: 0 added, 2 updated');
+  });
+  it('a changed remark names the patient, and a missing visit is refused', () => {
+    const v = db.visits[0], name = db.patients.find((p) => p.id === v.pid).name;
+    expect(setRemark(db, 'v:' + v.id, 'Call back')).toEqual({ ok: true, msg: `Remarks changed for ${name}: “Call back”` });
+    expect(v.remarks).toBe('Call back');
+    expect(setRemark(db, 'v:' + v.id, '').msg).toBe(`Remarks changed for ${name}: “(cleared)”`);
+    expect(setRemark(db, 'q:gone', 'x').ok).toBe(false);
+  });
+  it('a payment collected on the record names the patient', () => {
+    const p = db.patients.find((x) => caseRows(db, x.id).at(-1)?.balance > 0);
+    expect(payDue(db, p.id, 1, 'Cash').msg).toBe(`₹1 collected from ${p.name}`);
   });
 });

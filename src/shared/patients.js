@@ -16,8 +16,8 @@ export function findPatients(db, text) {
 }
 export const procOf = (db, pid, reason) => {
   if (reason) return reason;
-  const lab = (db.labOrders || []).find((o) => o.pid === pid && o.status === 'arrived'); // back from the lab: here for the fitting
-  if (lab) return `${lab.name}${lab.teeth?.length ? ' ' + lab.teeth.join(',') : ''} fitting`;
+  const lab = (db.labOrders || []).find((o) => o.pid === pid && o.status === 'arrived'); // back from the lab: here for the fixing
+  if (lab) return `${lab.name}${lab.teeth?.length ? ' ' + lab.teeth.join(',') : ''} fixing`;
   const c = openCases(db, pid)[0], n = c && c.items.find((x) => !x.done);
   return n ? itemText(n) : P(db, pid).complaint || 'Consultation';
 };

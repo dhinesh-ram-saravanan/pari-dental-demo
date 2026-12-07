@@ -1,5 +1,6 @@
 import { addDays, today } from '../../core/format.js';
 import { atLab, fittingBooked, labText, labToCall } from '../lab/lab.js';
+import { P } from '../../shared/patients.js';
 // A visit carries its follow-up: fu = pending (to call) → contacted (called) → booked / done (closed).
 export const openFU = (db) => db.visits.filter((v) => v.nextVisit && v.fu && v.fu !== 'done');
 // "Booked" only counts while the patient still has a booking ahead. A cancelled or missed
@@ -18,17 +19,17 @@ export function callLists(db) {
   };
 }
 // Everyone reception has to ring, from three sources, one line per patient:
-//   lab    – their crown/denture has arrived and no fitting is booked
+//   lab    – their crown/denture has arrived and no fixing is booked
 //   missed – they had a booking on an earlier day and did not come
 //   fu     – the doctor asked for a next visit and none is booked
 // → { toCall, called }, each entry { key, kind, id, pid, reason, due, calledOn }
 export function callEntries(db) {
   const t = today(), seen = new Set(), out = [], here = coming(db);
-  // arrived lab work is the one exception: the patient is told even when a fitting is booked (they may come sooner)
+  // arrived lab work is the one exception: the patient is told even when a fixing is booked (they may come sooner)
   const add = (e) => { if (!seen.has(e.pid) && db.patients.some((p) => p.id === e.pid) && (e.kind === 'lab' || !here.has(e.pid))) { seen.add(e.pid); out.push(e); } };
   labToCall(db).forEach((o) => {
     const a = fittingBooked(db, o); // booked at the measurement checkout: tell them it is in, they may come sooner
-    add({ key: 'lab:' + o.id, kind: 'lab', id: o.id, pid: o.pid, apptId: a?.id, reason: `${labText(o)} has arrived, ${a ? `fitting is on ${a.date.slice(8)}/${a.date.slice(5, 7)}: offer an earlier slot` : 'book the fitting'}`, book: `${labText(o)} fitting`, due: o.arrivedOn || t, calledOn: o.calledOn || '' });
+    add({ key: 'lab:' + o.id, kind: 'lab', id: o.id, pid: o.pid, apptId: a?.id, reason: `${labText(o)} has arrived, ${a ? `fixing is on ${a.date.slice(8)}/${a.date.slice(5, 7)}: offer an earlier slot` : 'book the fixing'}`, book: `${labText(o)} fixing`, due: o.arrivedOn || t, calledOn: o.calledOn || '' });
   });
   db.appointments.filter((a) => a.status === 'booked' && a.date < t).sort((a, b) => b.date.localeCompare(a.date))
     .forEach((a) => add({ key: 'missed:' + a.id, kind: 'missed', id: a.id, pid: a.pid, reason: `Did not come on ${a.date.slice(8)}/${a.date.slice(5, 7)}${a.reason ? ' · ' + a.reason : ''}`, book: a.reason, due: a.date, calledOn: a.calledOn || '' }));
@@ -47,15 +48,18 @@ export const callsDue = (db) => callEntries(db).toCall.filter((e) => e.due <= to
 const target = (db, e) => (e.kind === 'fu' ? db.visits : e.kind === 'lab' ? db.labOrders : db.appointments).find((x) => x.id === e.id);
 export function entryCalled(db, e, on = true) {
   const x = target(db, e);
-  if (!x) return;
+  if (!x) return { ok: false };
   if (e.kind === 'fu') Object.assign(x, on ? { fu: 'contacted', calledOn: today() } : { fu: 'pending', calledOn: null });
   else x.calledOn = on ? today() : '';
+  const name = P(db, e.pid)?.name;
+  return { ok: true, msg: !on ? `${name} moved back to “To call”` : e.apptId ? `Told ${name}. The fixing stays as booked.` : `Called ${name}. Moved to “Called, not booked yet”` };
 }
 // "No visit needed": the follow-up is closed, or the missed booking is written off. (Lab items are closed from Lab work.)
 export function entryClose(db, e) {
   const x = target(db, e);
-  if (!x) return;
+  if (!x) return { ok: false };
   if (e.kind === 'fu') x.fu = 'done'; else if (e.kind === 'missed') x.status = 'missed';
+  return { ok: true, msg: `${P(db, e.pid)?.name} removed from the call list. No visit needed.` };
 }
 
 const V = (db, id) => db.visits.find((v) => v.id === id);

@@ -39,7 +39,7 @@ export function sheetRows(db, pid, extra) {
 export function priceApprovals(db, lines, pid, date) {
   const out = [];
   lines.forEach((l) => {
-    if (l.step && l.step !== 'Sitting 1') return; // later sittings, measurement and fitting lines are part of a price charged once
+    if (l.step && l.step !== 'Sitting 1') return; // later sittings, measurement and fixing lines are part of a price charged once
     const s = db.services.find((x) => x.name === l.name);
     const pending = (a) => a.svcId === s.id && a.status === 'pending';
     if (s && s.price !== l.price && !db.approvals.some(pending) && !out.some(pending))

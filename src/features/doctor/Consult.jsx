@@ -1,4 +1,4 @@
-import { ALLERGY_CLASH, MARKS, NEXTS, RX } from '../../core/constants.js';
+import { MARKS, NEXTS, RX } from '../../core/constants.js';
 import { fmtD, inr, sum, today } from '../../core/format.js';
 import { go, run, setUi, toast, update } from '../../core/store.js';
 import { FormCard, Head, VisitsList } from '../../shared/PatientBits.jsx';
@@ -7,7 +7,7 @@ import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { Segmented } from '../../shared/ui/controls.jsx';
 import { labFor, labText } from '../lab/lab.js';
 import { RxPrint } from './RxPrint.jsx';
-import { blankRec, recFromItem, stepFor } from './draft.js';
+import { blankRec, recFromItem, rxAdd, rxClash, setChart, stepFor } from './draft.js';
 import { handOver } from './visit.js';
 
 // Patient in the chair: form card, chart, today's treatment record, hand over.
@@ -23,8 +23,12 @@ export function Consult({ db, cur, d }) {
   // Clinical notes start from each treatment's usual note; the doctor can change every word.
   const notes = d.notesTouched ? d.notes : [...new Set(d.recs.filter((r) => r.when !== 'later' && r.when !== 'measure').map((r) => SV(db, r.svcId)?.note).filter(Boolean))].join(' ');
   const lastRx = db.visits.filter((v) => v.pid === p.id && v.rx).sort((a, b) => b.date.localeCompare(a.date))[0]?.rx;
-  const allergy = [p.allergy, p.other].filter(Boolean).join(' '), clash = (text) => ALLERGY_CLASH.some(([a, m]) => a.test(allergy) && m.test(text));
-  const addRx = (text) => { if (clash(text) && !window.confirm(`${p.name} is allergic to ${p.allergy}. Add “${text.split(',')[0]}” anyway?`)) return; set({ rx: (d.rx ? d.rx + '\n' : '') + text }); };
+  const addRx = (text) => {
+    const r = rxAdd(d.rx, text), c = r.added && rxClash(p, r.added);
+    if (!r.added) return toast('Already in the prescription');
+    if (c && !window.confirm(`${p.name} has an allergy noted: ${c.allergy}. Add “${c.line}” anyway?`)) return;
+    set({ rx: r.rx });
+  };
   const filled = d.recs.filter((r) => r.name && r.when !== 'later'), later = d.recs.filter((r) => r.name && r.when === 'later').length, noPrice = filled.filter((r) => r.price === '').length, tot = sum(filled, (r) => +r.price || 0);
   const setRec = (i, patch) => set({ recs: d.recs.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const pickSvc = (i, v) => {
@@ -38,14 +42,14 @@ export function Consult({ db, cur, d }) {
   // Marking keeps the teeth selected, so the same teeth can go straight into a treatment row.
   const mark = (m) => {
     const was = { ...(d.marked || {}) }; d.teeth.forEach((n) => { if (!(n in was)) was[n] = db.charts[p.id]?.[n] || ''; }); // remembered so a wrong mark can be undone
-    update((x) => { const ch = (x.charts[p.id] = x.charts[p.id] || {}); d.teeth.forEach((n) => { if (m) ch[n] = m; else delete ch[n]; }); });
+    update((x) => setChart(x, p.id, Object.fromEntries(d.teeth.map((n) => [n, m]))));
     set({ marked: was });
   };
   // Pressing a tooth marked during this visit again takes the mark back off.
   const pressTooth = (n) => {
     if (d.teeth.includes(n) && d.marked && n in d.marked && (db.charts[p.id]?.[n] || '') !== d.marked[n]) {
       const back = d.marked[n], rest = { ...d.marked }; delete rest[n];
-      update((x) => { const ch = (x.charts[p.id] = x.charts[p.id] || {}); if (back) ch[n] = back; else delete ch[n]; });
+      update((x) => setChart(x, p.id, { [n]: back }, true));
       set({ teeth: d.teeth.filter((x) => x !== n), marked: rest }); toast(`Mark on tooth ${n} removed`);
       return;
     }
@@ -89,7 +93,7 @@ export function Consult({ db, cur, d }) {
               </select>
               {r.svcId === 'other' && <input value={r.name} placeholder="Type the treatment" aria-label={`Treatment ${i + 1} name`} style={{ marginTop: 6 }} onChange={(e) => setRec(i, { name: e.target.value })} />}
               {r.name && <select className="stepsel" aria-label={`Step for treatment ${i + 1}`} value={r.when || 'done'} onChange={(e) => setRec(i, { when: e.target.value, price: e.target.value === 'fit' && r.price === String(SV(db, r.svcId)?.price) ? '0' : r.price })}>
-                {SV(db, r.svcId)?.lab ? <><option value="measure">Measurement taken today (goes to the supplier)</option><option value="fit">Fitted today</option></>
+                {SV(db, r.svcId)?.lab ? <><option value="measure">Measurement taken today (goes to the supplier)</option><option value="fit">Fixed today</option></>
                   : <><option value="done">{sitNo(r) > 1 ? `Sitting ${sitNo(r)} today, treatment completed` : 'Completed today'}</option><option value="sitting">Sitting {sitNo(r)} today, more sittings needed</option></>}
                 <option value="later">Planned for a later visit</option>
               </select>}
@@ -104,7 +108,7 @@ export function Consult({ db, cur, d }) {
         <label style={{ marginTop: 12 }}>Clinical notes<textarea rows="2" value={notes} placeholder="Findings and what was done. Filled in from the treatments you choose." onChange={(e) => set({ notes: e.target.value, notesTouched: true })} /></label>
         <label>Remarks for the register (optional)<input value={d.remarks} placeholder="Shown in the patient register" onChange={(e) => set({ remarks: e.target.value })} /></label>
         <div className="sec">Next visit</div>
-        {measuring && <p className="sm muted" style={{ margin: '-4px 0 8px' }}>Lab work goes to the supplier. Reception books the fitting at checkout, allowing the lab 5 working days.</p>}
+        {measuring && <p className="sm muted" style={{ margin: '-4px 0 8px' }}>Lab work goes to the supplier. Reception books the fixing at checkout, allowing the lab 5 working days.</p>}
         <div className="chips" role="group" aria-label="Next visit">{NEXTS.map(([v, l]) => <button type="button" key={v} className={'chip' + (d.nextIn === v ? ' on' : '')} aria-pressed={d.nextIn === v} onClick={() => set({ nextIn: v })}>{l}</button>)}</div>
         {d.nextIn && <input value={nextReason} aria-label="Reason for next visit" placeholder="Reason, e.g. Review" style={{ marginBottom: 8 }} onChange={(e) => set({ nextReason: e.target.value, reasonTouched: true })} />}
         <div className="lbl" style={{ marginTop: 12 }}>This treatment plan is</div><Segmented label="This treatment plan is" value={closeIt ? 'done' : 'open'} options={[['open', 'Ongoing'], ['done', 'Completed']]} onChange={(v) => set({ close: v === 'done' })} />

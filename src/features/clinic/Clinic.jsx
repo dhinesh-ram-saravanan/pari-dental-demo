@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EXP_CATS, MARKS } from '../../core/constants.js';
 import { fmtD, fmtS, inr, sum, today, uid } from '../../core/format.js';
-import { go, resetDb, run, setUi, toast, update, useDb } from '../../core/store.js';
+import { go, resetDb, run, setUi, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import { remind } from '../../shared/contact.js';
 import { P } from '../../shared/patients.js';
@@ -11,17 +11,17 @@ import { TeamTable } from './Team.jsx';
 
 function Prices({ db }) {
   const [f, setF] = useState({ name: '', price: '', cat: 'g' });
-  const edit = (id, patch, msg) => { update((d) => Object.assign(d.services.find((s) => s.id === id), patch)); if (msg) toast(msg); };
-  const add = (e) => { e.preventDefault(); const name = f.name.trim(); if (!name || f.price === '') return toast('Enter the service name and price'); if (db.services.some((s) => s.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” is already in the list`); update((d) => d.services.push({ id: 's' + uid(), cat: f.cat, name, price: +f.price, marks: '', note: '', active: true })); toast('Service added'); setF({ name: '', price: '', cat: f.cat }); };
+  const edit = (id, patch, msg) => run((d) => { Object.assign(d.services.find((s) => s.id === id), patch); return { ok: true, msg }; });
+  const add = (e) => { e.preventDefault(); const name = f.name.trim(); if (!name || f.price === '') return toast('Enter the service name and price'); if (db.services.some((s) => s.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” is already in the list`); run((d) => { d.services.push({ id: 's' + uid(), cat: f.cat, name, price: +f.price, marks: '', note: '', active: true }); return { ok: true, msg: `Service added: ${name}, ${inr(+f.price)} (${f.cat === 'o' ? 'Orthodontics' : 'General'})` }; }); setF({ name: '', price: '', cat: f.cat }); };
   return (
     <>
       {['g', 'o'].map((c) => (
         <div key={c}><div className="sec">{c === 'g' ? 'General' : 'Orthodontics'}</div>
           <div className="list">{db.services.filter((s) => s.cat === c).map((s) => (
             <div className="li price" key={s.id}>
-              <div>{s.name}{s.byDoctor && <span className="badge pri"> added in treatment</span>} <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fitting when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fitting'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button></div>
-              <input type="number" min="0" defaultValue={s.price} key={s.price} aria-label={`Price of ${s.name}`} onBlur={(e) => { if (e.target.value === '' || !(+e.target.value >= 0)) { e.target.value = s.price; return; } if (+e.target.value !== s.price) edit(s.id, { price: +e.target.value }, 'Price saved'); }} />
-              <select aria-label={`${s.name} marks tooth as`} value={s.marks} onChange={(e) => edit(s.id, { marks: e.target.value })}><option value="">No chart mark</option>{Object.entries(MARKS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              <div>{s.name}{s.byDoctor && <span className="badge pri"> added in treatment</span>} <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fixing when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fixing'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button></div>
+              <input type="number" min="0" defaultValue={s.price} key={s.price} aria-label={`Price of ${s.name}`} onBlur={(e) => { if (e.target.value === '' || !(+e.target.value >= 0)) { e.target.value = s.price; return; } if (+e.target.value !== s.price) edit(s.id, { price: +e.target.value }, `Price of ${s.name} changed from ${inr(s.price)} to ${inr(+e.target.value)}`); }} />
+              <select aria-label={`${s.name} marks tooth as`} value={s.marks} onChange={(e) => edit(s.id, { marks: e.target.value }, e.target.value ? `${s.name} now marks the tooth chart as “${MARKS[e.target.value]}”` : `${s.name} no longer marks the tooth chart`)}><option value="">No chart mark</option>{Object.entries(MARKS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <Switch on={s.active} label={`${s.name} is offered`} onChange={(v) => edit(s.id, { active: v }, s.name + (v ? ' is offered' : ' is hidden from the list'))} />
             </div>
           ))}</div>
@@ -60,10 +60,10 @@ function Expenses({ db }) {
   // Typing an item entered before fills in its category, vendor and last amount.
   const past = (name) => [...db.expenses].reverse().find((e) => e.item.toLowerCase() === name.trim().toLowerCase());
   const setItem = (v) => { const e = past(v); setF((x) => ({ ...x, item: v, ...(e ? { category: e.category, vendor: e.vendor || x.vendor, amount: x.amount || String(e.amount) } : {}) })); };
-  const del = (e) => { if (window.confirm(`Delete “${e.item}” (${inr(e.amount)})?`)) { update((d) => { d.expenses = d.expenses.filter((x) => x.id !== e.id); }); toast('Expense deleted'); } };
+  const del = (e) => { if (window.confirm(`Delete “${e.item}” (${inr(e.amount)})?`)) { run((d) => { d.expenses = d.expenses.filter((x) => x.id !== e.id); return { ok: true, msg: `Expense deleted: ${inr(e.amount)} for ${e.item} (${fmtD(e.date)})` }; }); } };
   const uniq = (k) => [...new Set(db.expenses.map((e) => e[k]).filter(Boolean))];
   const ex = db.expenses.filter((e) => e.date.startsWith(today().slice(0, 7))).sort((a, b) => b.date.localeCompare(a.date));
-  const add = (e) => { e.preventDefault(); if (!f.item.trim() || !(+f.amount > 0)) return toast('Enter the item and an amount above 0'); update((d) => d.expenses.push({ id: uid(), ...f, item: f.item.trim(), amount: +f.amount })); toast('Expense added'); setF({ ...f, item: '', amount: '', vendor: '' }); }; // date and category stay for the next entry
+  const add = (e) => { e.preventDefault(); if (!f.item.trim() || !(+f.amount > 0)) return toast('Enter the item and an amount above 0'); run((d) => { d.expenses.push({ id: uid(), ...f, item: f.item.trim(), amount: +f.amount }); return { ok: true, msg: `Expense added: ${inr(+f.amount)} for ${f.item.trim()}${f.vendor.trim() ? ' from ' + f.vendor.trim() : ''}` }; }); setF({ ...f, item: '', amount: '', vendor: '' }); }; // date and category stay for the next entry
   return (
     <>
       <form className="bar" onSubmit={add}>
@@ -86,7 +86,7 @@ function Settings({ db }) {
   const sample = db.patients[0], unknown = (f.template.match(/\{\w+\}/g) || []).filter((t) => !['{name}', '{clinic}', '{reason}', '{date}', '{phone}'].includes(t));
   return (
     <>
-    <form onSubmit={(e) => { e.preventDefault(); if (!/^\d{4}$/.test(f.pin)) return toast('The tablet PIN must be 4 digits'); const { rxText, ...rest } = f; update((d) => Object.assign(d.clinic, rest, { rx: rxText.split('\n').map((x) => x.trim()).filter(Boolean) })); toast('Saved'); }}>
+    <form onSubmit={(e) => { e.preventDefault(); if (!/^\d{4}$/.test(f.pin)) return toast('The tablet PIN must be 4 digits'); const { rxText, ...rest } = f; run((d) => { const pinChanged = (d.clinic.pin || '') !== f.pin; Object.assign(d.clinic, rest, { rx: rxText.split('\n').map((x) => x.trim()).filter(Boolean) }); return { ok: true, msg: 'Clinic details saved' + (pinChanged ? '. Tablet exit PIN changed.' : '') }; }); }}>
       <div className="fgrid"><label>Clinic name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label><label>Phone<input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
         <label>Address (printed on forms)<input value={f.addr} onChange={(e) => setF({ ...f, addr: e.target.value })} /></label><label>Email<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label></div>
       <label>Reminder message<textarea rows="3" value={f.template} onChange={(e) => setF({ ...f, template: e.target.value })} /></label>
@@ -99,7 +99,7 @@ function Settings({ db }) {
       <button className="btn primary">Save</button>
     </form>
     <div className="danger"><p className="sm muted" style={{ margin: '0 0 8px' }}>Demo only: puts back the sample clinic and removes everything entered.</p>
-      <button type="button" className="btn ghost" onClick={() => { if (window.confirm('Reset all demo data?')) { resetDb(); setUi({ doc: null, co: null }); toast('Demo data reset'); go('/doctor'); } }}>Reset demo data</button></div>
+      <button type="button" className="btn ghost" onClick={() => { if (window.confirm('Reset all demo data?')) { resetDb(); setUi({ doc: null, co: null }); run(() => ({ ok: true, msg: 'Demo data reset' })); go('/doctor'); } }}>Reset demo data</button></div>
     </>
   );
 }

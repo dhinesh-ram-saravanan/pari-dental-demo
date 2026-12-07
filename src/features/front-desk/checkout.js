@@ -6,10 +6,10 @@ import { bookAppt, firstFree, validateBooking } from '../calendar/booking.js';
 import { labDue, labText } from '../lab/lab.js';
 export function coInit(db, qid) {
   const x = db.queue.find((y) => y.id === qid), v = db.visits.find((y) => y.id === x.visitId);
-  // Lab work: the fitting is booked now, allowing the lab its 5 working days (Monday to Friday).
+  // Lab work: the fixing is booked now, allowing the lab its 5 working days (Monday to Friday).
   const lab = db.labOrders.find((o) => o.pid === x.pid && o.status === 'new' && o.measuredOn === v.date && v.services.some((s) => s.step === 'Measurement taken' && s.name === o.name));
   const date = lab ? labDue(today()) : addDays(today(), +(v.suggest || 7));
-  return { qid, lines: v.services.map((s) => ({ ...s })), paid: '', mode: db.clinic.lastMode || 'UPI', handled: DOCTOR, nextMode: v.suggest || lab ? 'book' : 'none', date, time: firstFree(db, date), reason: lab ? `${labText(lab)} fitting` : v.nextReason || '' };
+  return { qid, lines: v.services.map((s) => ({ ...s })), paid: '', mode: db.clinic.lastMode || 'UPI', handled: DOCTOR, nextMode: v.suggest || lab ? 'book' : 'none', date, time: firstFree(db, date), reason: lab ? `${labText(lab)} fixing` : v.nextReason || '' };
 }
 
 export function checkout(db, co) {
@@ -31,7 +31,8 @@ export function checkout(db, co) {
   else Object.assign(v, { nextVisit: co.date, nextReason: co.reason, fu: co.nextMode === 'book' ? 'booked' : 'pending' });
   x.status = 'done';
   db.clinic.lastMode = co.mode;
-  return { ok: true, msg: `Saved · ${p.name} balance ${inr(bal(db, p.id))}` };
+  const b = bal(db, p.id);
+  return { ok: true, msg: `Checkout: ${p.name} paid ${paid ? `${inr(paid)} (${co.mode})` : 'nothing today'}, ${b < 0 ? 'advance ' + inr(-b) : 'balance ' + inr(b)}` };
 }
 
 // Reception saved a checkout with a mistake: open it again. The payment and the booking made at that checkout are undone.
