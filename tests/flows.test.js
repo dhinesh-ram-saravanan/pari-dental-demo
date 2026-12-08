@@ -18,7 +18,7 @@ import { mobileDigits, savePatient, validateReg } from '../src/features/registra
 import { repDefaults, reportVisits } from '../src/features/reports/report.js';
 import { linkTarget, waUrl } from '../src/shared/contact.js';
 import { frontNotices } from '../src/shared/notices.js';
-import { findPatients } from '../src/shared/patients.js';
+import { findPatients, pendingPlan } from '../src/shared/patients.js';
 import { valid } from './fixtures.js';
 
 // a fresh copy of the sample clinic for every test
@@ -322,5 +322,18 @@ describe('the visit flow', () => {
     expect(db.queue.find((x) => x.id === cur.id).status).toBe('done');
     expect(db.appointments.at(-1)).toMatchObject({ pid: cur.pid, date: addDays(t, 9), time: '09:30', status: 'booked' });
     expect(db.visits.at(-1)).toMatchObject({ fu: 'booked', stage: 'closed' });
+  });
+});
+
+describe('treatment still to do', () => {
+  it('lists open, not-done, not-dropped items with the date planned, oldest first', () => {
+    const db = { cases: [
+      { id: 'a', pid: 'p1', status: 'open', opened: '2025-12-08', title: 'Filling – 36', items: [{ id: 'x1', name: 'Composite filling', teeth: ['36'], done: false }, { id: 'x2', name: 'Consultation', teeth: [], done: true }] },
+      { id: 'b', pid: 'p1', status: 'open', opened: '2026-11-01', title: 'RCT – 46', items: [{ id: 'y1', name: 'RCT – molar', teeth: ['46'], done: false, plannedOn: '2026-11-02' }, { id: 'y2', name: 'PFM crown', teeth: ['46'], done: false, dropped: { on: '2026-11-05', reason: 'not needed' } }] },
+      { id: 'c', pid: 'p2', status: 'closed', opened: '2025-01-01', title: 'x', items: [{ id: 'z', name: 'Scaling', teeth: [], done: false }] },
+      { id: 'd', pid: 'p3', status: 'open', ortho: true, opened: '2025-01-01', title: 'Braces', items: [{ id: 'o', name: 'Monthly adjustment', teeth: [], done: false }] },
+    ] };
+    expect(pendingPlan(db).map((x) => [x.id, x.since])).toEqual([['x1', '2025-12-08'], ['y1', '2026-11-02']]);
+    expect(pendingPlan(db, 'p2')).toEqual([]);
   });
 });

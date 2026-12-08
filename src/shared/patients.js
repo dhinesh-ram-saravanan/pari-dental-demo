@@ -5,6 +5,11 @@ export const SV = (db, id) => db.services.find((s) => s.id === id);
 export const svByName = (db, n) => db.services.find((s) => s.name === n);
 export const alertsOf = (p) => [...(p.med || []), ...(p.allergy ? ['Allergy: ' + p.allergy] : []), ...(p.preg ? ['Pregnant'] : []), ...(p.nurse ? ['Nursing'] : []), ...(p.other ? [p.other] : [])];
 export const openCases = (db, pid) => db.cases.filter((c) => c.pid === pid && c.status === 'open');
+// Treatment planned but not done yet (not dropped), with the date it was planned. Ortho packages are monthly, so they are left out.
+// A plan item may carry plannedOn (date added) and dropped: { on, reason } (no longer needed).
+export const pendingPlan = (db, pid) => db.cases.filter((c) => c.status === 'open' && !c.ortho && (!pid || c.pid === pid))
+  .flatMap((c) => c.items.filter((x) => !x.done && !x.dropped).map((x) => ({ ...x, pid: c.pid, caseId: c.id, caseTitle: c.title, since: x.plannedOn || c.opened })))
+  .sort((a, b) => a.since.localeCompare(b.since));
 export const caseLine = (c) => `${c.title} · ${c.ortho ? 'month ' + Math.max(1, c.items.filter((x) => x.done && x.name === 'Monthly adjustment').length + 1) : `${c.items.filter((x) => x.done).length} of ${c.items.length} done`}`;
 export const treaters = (db) => db.staff.filter((s) => s.active && (s.role === 'Doctor' || s.role === 'Junior doctor'));
 export const itemText = (x) => x.name + (x.teeth?.length ? ' ' + x.teeth.join(',') : '') + (x.step ? ` (${x.step.toLowerCase()})` : '');
