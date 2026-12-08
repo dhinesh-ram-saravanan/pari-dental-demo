@@ -10,8 +10,41 @@ import Modal from '../../shared/ui/Modal.jsx';
 import { decideApproval, pendingAppr } from '../billing/payments.js';
 import { TeamTable } from './Team.jsx';
 
+// The stock a treatment takes each time it is done; it comes off the shelf when the doctor hands over.
+function StockUsed({ db, s, edit, onClose }) {
+  const [f, setF] = useState({ itemId: '', qty: '1' }), uses = s.uses || [], item = (id) => db.inventory.find((i) => i.id === id);
+  const label = (u) => `${u.qty} × ${item(u.itemId)?.name || 'item no longer in stock'}`;
+  const save = (next, msg) => edit(s.id, { uses: next }, msg);
+  const add = (e) => {
+    e.preventDefault(); const q = +f.qty;
+    if (!f.itemId) return toast('Choose the stock item');
+    if (!(Number.isInteger(q) && q > 0)) return toast('Quantity must be a whole number above 0');
+    save([...uses.filter((u) => u.itemId !== f.itemId), { itemId: f.itemId, qty: q }], `${s.name} now uses ${q} × ${item(f.itemId).name}`); setF({ itemId: '', qty: '1' });
+  };
+  return (
+    <Modal title={`Stock used · ${s.name}`} onClose={onClose}>
+      <p className="sm muted">Taken from stock each time the doctor records this treatment as done.</p>
+      <div className="list">
+        {uses.map((u) => (
+          <div className="li" key={u.itemId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>{label(u)} <span className="muted">{item(u.itemId)?.unit}</span></span>
+            <button type="button" className="btn sm ghost" onClick={() => save(uses.filter((x) => x !== u), `${s.name} no longer uses ${item(u.itemId)?.name || 'that item'}`)}>Remove</button>
+          </div>
+        ))}
+        {!uses.length && <div className="empty"><p>No stock used yet.</p></div>}
+      </div>
+      <form className="bar" style={{ marginTop: 14 }} onSubmit={add}>
+        <select aria-label="Stock item" value={f.itemId} onChange={(e) => setF({ ...f, itemId: e.target.value })}><option value="">Choose stock item</option>{db.inventory.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}</select>
+        <input type="number" min="1" step="1" aria-label="Quantity each time" style={{ flex: '0 0 90px', minWidth: 0 }} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+        <button className="btn primary">Add</button>
+      </form>
+    </Modal>
+  );
+}
+
+const stockText = (s) => (s.uses?.length ? `Uses ${s.uses.length} stock item${s.uses.length === 1 ? '' : 's'}` : 'No stock used');
 function Prices({ db }) {
-  const [f, setF] = useState({ name: '', price: '', cat: 'g' });
+  const [f, setF] = useState({ name: '', price: '', cat: 'g' }), [stockFor, setStockFor] = useState(null);
   const edit = (id, patch, msg) => run((d) => { Object.assign(d.services.find((s) => s.id === id), patch); return { ok: true, msg }; });
   const add = (e) => { e.preventDefault(); const name = f.name.trim(); if (!name || f.price === '') return toast('Enter the service name and price'); if (db.services.some((s) => s.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” is already in the list`); run((d) => { d.services.push({ id: 's' + uid(), cat: f.cat, name, price: +f.price, marks: '', note: '', active: true }); return { ok: true, msg: `Service added: ${name}, ${inr(+f.price)} (${f.cat === 'o' ? 'Orthodontics' : 'General'})` }; }); setF({ name: '', price: '', cat: f.cat }); };
   return (
@@ -20,7 +53,7 @@ function Prices({ db }) {
         <div key={c}><div className="sec">{c === 'g' ? 'General' : 'Orthodontics'}</div>
           <div className="list">{db.services.filter((s) => s.cat === c).map((s) => (
             <div className="li price" key={s.id}>
-              <div>{s.name}{s.byDoctor && <span className="badge pri"> added in treatment</span>} <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fixing when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fixing'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button></div>
+              <div>{s.name}{s.byDoctor && <span className="badge pri"> added in treatment</span>} <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fixing when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fixing'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button> <button type="button" className={'pill' + (s.uses?.length ? ' on' : '')} aria-label={`${stockText(s)}: ${s.name}`} onClick={() => setStockFor(s.id)}>{stockText(s)}</button></div>
               <input type="number" min="0" defaultValue={s.price} key={s.price} aria-label={`Price of ${s.name}`} onBlur={(e) => { if (e.target.value === '' || !(+e.target.value >= 0)) { e.target.value = s.price; return; } if (+e.target.value !== s.price) edit(s.id, { price: +e.target.value }, `Price of ${s.name} changed from ${inr(s.price)} to ${inr(+e.target.value)}`); }} />
               <select aria-label={`${s.name} marks tooth as`} value={s.marks} onChange={(e) => edit(s.id, { marks: e.target.value }, e.target.value ? `${s.name} now marks the tooth chart as “${MARKS[e.target.value]}”` : `${s.name} no longer marks the tooth chart`)}><option value="">No chart mark</option>{Object.entries(MARKS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <Switch on={s.active} label={`${s.name} is offered`} onChange={(v) => edit(s.id, { active: v }, s.name + (v ? ' is offered' : ' is hidden from the list'))} />
@@ -34,6 +67,7 @@ function Prices({ db }) {
         <select style={{ width: 'auto' }} aria-label="Type" value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })}><option value="g">General</option><option value="o">Ortho</option></select>
         <button className="btn primary">Add</button>
       </form>
+      {stockFor && <StockUsed db={db} s={db.services.find((x) => x.id === stockFor)} edit={edit} onClose={() => setStockFor(null)} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { addDays, sum, today, uid } from '../../core/format.js';
+import { addLog } from '../../core/logs.js';
 export const invQty = (i) => sum(i.batches, (b) => b.qty);
 export const nearExp = (i) => i.batches.filter((b) => b.qty > 0 && b.expiry).map((b) => b.expiry).sort()[0] || '';
 // → [tone, label]
@@ -13,7 +14,7 @@ export function invStatus(i) {
 export const invAlerts = (db) => (db.inventory || []).filter((i) => invStatus(i)[1] !== 'OK');
 
 // Takes stock from the earliest expiry first. Returns { ok, msg, item, low } or { ok:false, msg }.
-export function useStock(db, itemId, qty, note) {
+export function takeStock(db, itemId, qty, note) {
   const it = db.inventory.find((i) => i.id === itemId);
   let q = +qty;
   if (!(Number.isInteger(q) && q > 0)) return { ok: false, msg: 'Quantity must be a whole number above 0' };
@@ -51,3 +52,29 @@ export function stockInErrors(f) {
   return E;
 }
 export const validateStockIn = (f) => Object.values(stockInErrors(f))[0] || '';
+
+// Stock each treatment done today uses (service.uses: [{ itemId, qty }]). Never blocks a hand-over:
+// takes what is there, and the low-stock alert speaks for the rest. Returns [{ itemId, qty }] actually taken.
+export function deductForVisit(db, services, who) {
+  const used = [];
+  services.forEach((x) => {
+    const s = db.services.find((y) => y.name === x.name);
+    (s?.uses || []).forEach((u) => {
+      const it = db.inventory.find((i) => i.id === u.itemId), q = it ? Math.min(u.qty, invQty(it)) : 0;
+      if (q > 0 && takeStock(db, it.id, q, `Used in treatment: ${x.name}${x.teeth?.length ? ' ' + x.teeth.join(', ') : ''} for ${who}`).ok) used.push({ itemId: it.id, qty: q });
+    });
+  });
+  if (used.length) addLog(db, 'Inventory', `Stock used for ${who}: ` + used.map((u) => { const it = db.inventory.find((i) => i.id === u.itemId); return `${u.qty} × ${it.name} (${it.unit})`; }).join(', '), 'doctor');
+  return used;
+}
+
+// The visit was taken back: what it used goes back on the shelf, into the batch that expires first.
+export function restoreForVisit(db, used = []) {
+  used.forEach(({ itemId, qty }) => {
+    const it = db.inventory.find((i) => i.id === itemId);
+    if (!it?.batches.length) return;
+    const t = today(), b = [...it.batches].sort((a, c) => ((a.expiry && a.expiry < t) - (c.expiry && c.expiry < t)) || (a.expiry || '9999').localeCompare(c.expiry || '9999'))[0];
+    b.qty += qty;
+    db.invLog.push({ id: uid(), date: t, itemId, type: 'in', qty, note: 'Put back: visit taken back' });
+  });
+}

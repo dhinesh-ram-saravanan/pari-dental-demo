@@ -9,7 +9,7 @@ import { callEntries, callLists, callsDue, entryCalled } from '../src/features/c
 import { handOver, takeBack } from '../src/features/doctor/visit.js';
 import { checkout, coInit } from '../src/features/front-desk/checkout.js';
 import { addToQueue, backToWaiting, clearLeftOver, curQ, nextWaiting, removeFromQueue, sendIn, todayRows, tq } from '../src/features/front-desk/queue.js';
-import { stockInErrors } from '../src/features/inventory/inventory.js';
+import { invQty, stockInErrors } from '../src/features/inventory/inventory.js';
 import { labDue, labFor, markArrived } from '../src/features/lab/lab.js';
 import { kpiNumbers } from '../src/features/overview/kpi.js';
 import { parseSheet, xlDate } from '../src/features/patients/importExcel.js';
@@ -337,5 +337,20 @@ describe('treatment still to do', () => {
     expect(pendingPlan(db, 'p2')).toEqual([]);
     db.cases[0].items.push({ id: 'r', name: 'Review', teeth: [], done: false }); // a check-up is not work left to do
     expect(pendingPlan(db, 'p1').map((x) => x.id)).toEqual(['x1', 'y1']);
+  });
+});
+
+describe('stock used by treatments', () => {
+  let db;
+  beforeEach(() => { db = seed(); });
+  it('hand-over takes the stock, sittings and fixings too; take-back puts it back', () => {
+    const lig = () => invQty(db.inventory.find((i) => i.name.startsWith('Lignocaine'))), before = lig(), cur = curQ(db);
+    const c = db.cases.find((x) => x.pid === cur.pid && x.status === 'open');
+    expect(handOver(db, { pid: cur.pid, caseId: c.id, recs: [{ svcId: '', name: 'Composite filling', teeth: '25', price: '1200', when: 'done' }, { svcId: '', name: 'RCT – molar', teeth: '26', price: '', when: 'sitting' }], close: false }).ok).toBe(true);
+    const v = db.visits.at(-1);
+    expect(v.stockUsed.length).toBe(3); // composite filling: lignocaine + composite; RCT sitting: lignocaine × 2
+    expect(lig()).toBe(before - 3);
+    expect(takeBack(db, cur.id).ok).toBe(true);
+    expect(lig()).toBe(before);
   });
 });

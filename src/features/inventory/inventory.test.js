@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { addDays, today } from '../../core/format.js';
 import { addLog } from '../../core/logs.js';
 import { seed } from '../../core/seed.js';
-import { invQty, invStatus, stockIn, useStock as takeStock, validateStockIn } from './inventory.js';
+import { deductForVisit, invQty, invStatus, restoreForVisit, stockIn, takeStock, validateStockIn } from './inventory.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -47,5 +47,34 @@ describe('inventory', () => {
     if (r.ok) addLog(d, 'Inventory', r.msg, 'reception'); // what run() in core/store.js does with the result
     expect(d.logs).toMatchObject([{ area: 'Inventory', role: 'reception', text: 'Stock used: 2 × Gloves (box) — 14 left' }]);
     expect(takeStock(d, 'x', 13).msg).toBe('Stock used: 13 × Gloves (box) — 1 left · Low stock: Gloves is down to 1. Time to reorder.');
+  });
+  describe('stock used by treatments', () => {
+    const qty = (n) => invQty(db.inventory.find((i) => i.name.startsWith(n)));
+    it('takes each service’s stock, logs it once per visit, and leaves services without uses alone', () => {
+      const lig = qty('Lignocaine'), comp = qty('Composite resin'), logs = (db.logs || []).length;
+      const used = deductForVisit(db, [{ name: 'Composite filling', teeth: ['36'] }, { name: 'Consultation', teeth: [] }], 'Lakshmi Ramesh');
+      expect(used.map((u) => u.qty)).toEqual([1, 1]);
+      expect([qty('Lignocaine'), qty('Composite resin')]).toEqual([lig - 1, comp - 1]);
+      expect(db.invLog.at(-1).note).toBe('Used in treatment: Composite filling 36 for Lakshmi Ramesh');
+      expect(db.logs.length).toBe(logs + 1);
+      expect(db.logs.at(-1)).toMatchObject({ area: 'Inventory', text: 'Stock used for Lakshmi Ramesh: 1 × Lignocaine 2% with adrenaline (cartridge), 1 × Composite resin A2 syringe (syringe)' });
+      expect(deductForVisit(db, [{ name: 'Consultation', teeth: [] }], 'X')).toEqual([]);
+      expect(db.logs.length).toBe(logs + 1); // nothing used, nothing logged
+    });
+    it('never goes below zero and never blocks', () => {
+      const comp = db.inventory.find((i) => i.name.startsWith('Composite resin'));
+      db.services.find((s) => s.name === 'Composite filling').uses = [{ itemId: comp.id, qty: 5 }];
+      expect(deductForVisit(db, [{ name: 'Composite filling', teeth: ['25'] }], 'X')).toEqual([{ itemId: comp.id, qty: 2 }]);
+      expect(invQty(comp)).toBe(0);
+      expect(deductForVisit(db, [{ name: 'Composite filling', teeth: ['26'] }], 'X')).toEqual([]);
+      expect(invStatus(comp)[1]).toBe('Out of stock');
+    });
+    it('puts it all back when the visit is taken back', () => {
+      const lig = qty('Lignocaine'), comp = qty('Composite resin');
+      restoreForVisit(db, deductForVisit(db, [{ name: 'Composite filling', teeth: ['36'] }], 'X'));
+      expect([qty('Lignocaine'), qty('Composite resin')]).toEqual([lig, comp]);
+      expect(db.invLog.at(-1)).toMatchObject({ type: 'in', note: 'Put back: visit taken back' });
+      restoreForVisit(db, undefined); // a visit from before this feature
+    });
   });
 });

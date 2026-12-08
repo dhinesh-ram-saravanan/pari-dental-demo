@@ -40,7 +40,7 @@ export function seed() {
   });
   const cases = [], visits = [], payments = [], appointments = [], charts = {};
   const C = (pid, cat, title, items, sittings, opened, status = 'open') => {
-    const c = { id: 'c' + uid(), pid, cat, title, status, opened, sittings, items: items.map(([n, teeth]) => { const s = sv(n); return { id: uid(), name: n, svcId: s.id, teeth: teeth || [], price: s.price, done: false }; }) };
+    const c = { id: 'c' + uid(), pid, cat, title, status, opened, sittings, items: items.map(([n, teeth]) => { const s = sv(n); return { id: uid(), name: n, svcId: s.id, teeth: teeth || [], price: s.price, done: false, plannedOn: opened }; }) };
     cases.push(c); return c;
   };
   const f2 = (x) => String(x).padStart(2, '0'), hm = (m) => f2(Math.floor(m / 60)) + ':' + f2(m % 60);
@@ -112,8 +112,8 @@ export function seed() {
   visits.filter((v) => v.date === t).forEach((v) => { const x = q.find((y) => y.pid === v.pid); if (x) { v.inTime = x.inTime; v.outTime = x.outTime; } });
   // still to arrive
   A('p9', t, '12:00', 'Scaling'); A('p20', t, '17:00', 'RCT sitting 2'); A('p24', t, '18:30', 'Review'); A('p28', d(1), '10:00', 'Crown fixing'); A('p31', d(1), '17:30', 'Extraction');
-  // Lakshmi's plan for today, in the chair
-  C('p1', 'g', 'Sensitivity – 25', [['Consultation'], ['Composite filling', ['25']]], 1, t);
+  // Lakshmi's plan for today, in the chair: advised at her last visit, not on the day she is treated
+  C('p1', 'g', 'Sensitivity – 25', [['Consultation'], ['Composite filling', ['25']]], 1, visits.filter((v) => v.pid === 'p1' && v.date < t).map((v) => v.date).sort().at(-1) || t);
   const expenses = [], m0 = t.slice(0, 8) + '01', inMonth = (n) => (d(n) < m0 ? m0 : d(n));
   const E = (date, category, item, amount, vendor = '') => expenses.push({ id: uid(), date, category, item, amount, vendor });
   E(m0, 'Rent', 'Clinic rent', 22000, 'Owner'); E(m0, 'Salary', 'Receptionist salary', 12000); E(m0, 'Salary', 'Assistant salary', 9000); E(inMonth(-6), 'Lab', 'Crown lab work, 2 units', 4200, 'Precision Dental Lab'); E(inMonth(-3), 'Consumables', 'Composite kit and gloves', 3800, 'Sri Dental Supplies'); E(inMonth(-2), 'Utilities', 'EB bill', 3900, 'TNEB');
@@ -136,6 +136,11 @@ export function seed() {
   I('Elastomeric ligatures', 'Orthodontic', 'pack', 2, [[1, 365, 400, 45, 'Ortho Mart']]);
   I('Chlorhexidine mouthwash 0.2%', 'Medicines', 'bottle', 5, [[12, 300, 960, 15]]);
   invLog.push({ id: uid(), date: d(-1), itemId: inventory[0].id, type: 'out', qty: 4, note: 'Used in treatment' });
+  // stock each treatment takes when it is done (whole units)
+  const inv = (n) => inventory.find((x) => x.name.startsWith(n)).id;
+  [['Extraction', [['Lignocaine', 1]]], ['Surgical / impaction extraction', [['Lignocaine', 2]]], ['RCT – anterior', [['Lignocaine', 1]]], ['RCT – molar', [['Lignocaine', 2]]],
+    ['Composite filling', [['Lignocaine', 1], ['Composite resin', 1]]], ['Metal braces package', [['Metal brackets', 1]]]]
+    .forEach(([n, u]) => { sv(n).uses = u.map(([i, qty]) => ({ itemId: inv(i), qty })); });
   const approvals = [{ id: uid(), svcId: sv('Scaling & polishing').id, name: 'Scaling & polishing', old: 1200, price: 1500, pid: 'p9', date: d(-1), status: 'pending' }];
   const clinic = { name: 'Pari Dental Hospital', addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', email: 'drnarasimman@hotmail.com',
     tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm', sig: null, pin: '1234', rx: RX,

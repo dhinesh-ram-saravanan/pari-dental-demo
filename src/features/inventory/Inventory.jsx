@@ -5,7 +5,7 @@ import { run, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { Field, SortHeader } from '../../shared/ui/controls.jsx';
-import { invQty, invStatus, nearExp, stockIn, stockInErrors, useStock as takeStock } from './inventory.js';
+import { invQty, invStatus, nearExp, stockIn, stockInErrors, takeStock } from './inventory.js';
 
 const LOW = ['Low stock', 'Out of stock'], ORDER = ['Expired', 'Out of stock', 'Low stock', 'Expires soon', 'OK'];
 const st = (i) => invStatus(i)[1];

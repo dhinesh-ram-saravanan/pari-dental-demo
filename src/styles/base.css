@@ -180,7 +180,10 @@ td select{width:auto;padding:6px 8px}
 .mid{width:1px;align-self:stretch;background:var(--line)}
 .jaw{font-size:11px;color:var(--muted);font-weight:600;width:100%;display:flex;justify-content:space-between;padding:0 6px}
 .tooth{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:5px 2px;border-radius:9px;color:var(--muted);font:700 11px/1 "Public Sans",sans-serif;font-variant-numeric:tabular-nums;transition:background-color .12s}
-button.tooth{cursor:pointer}
+button.tooth{cursor:pointer;min-width:34px;padding:6px 3px}
+/* the doctor's chart: wide enough to hit the right tooth; the box scrolls sideways, never the page */
+.chart:has(button.tooth){min-width:max-content}
+@media(pointer:coarse){button.tooth{min-width:42px}}
 button.tooth:hover{background:var(--sunk)}
 .arch.down .tooth{flex-direction:column-reverse}
 .tooth svg{display:block}

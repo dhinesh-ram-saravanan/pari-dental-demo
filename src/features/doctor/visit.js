@@ -4,6 +4,7 @@ import { P, SV, itemText, svByName } from '../../shared/patients.js';
 import { curQ } from '../front-desk/queue.js';
 import { CHECKUP } from './draft.js';
 import { atLab, createLabOrder, labText } from '../lab/lab.js';
+import { deductForVisit, restoreForVisit } from '../inventory/inventory.js';
 const titleOf = (x) => x.name.replace(' package', '') + (x.teeth.length ? ' – ' + x.teeth.join(', ') : '');
 // A plan named after an item that was dropped takes the name of what is really being done.
 function retitle(c) {
@@ -85,6 +86,7 @@ export function handOver(db, d) {
   db.visits.filter((y) => y.pid === d.pid && y.fu && y.fu !== 'done').forEach((y) => { y.fu = 'done'; });
   q.outTime = nowT();
   const vis = { id: 'v' + uid(), pid: d.pid, caseId: c.id, date: today(), services: done, complaint: q.complaint || '', notes: d.notes || '', rx: d.rx || '', total: sum(done, (x) => x.price || 0), handled: DOCTOR, nextVisit: null, nextReason: d.nextIn ? d.nextReason : '', suggest: d.nextIn, fu: null, stage: 'checkout', inTime: q.inTime, outTime: q.outTime, remarks: d.remarks || q.remarks || '', undo };
+  vis.stockUsed = deductForVisit(db, done, p0.name);
   db.visits.push(vis);
   q.status = 'checkout'; q.visitId = vis.id;
   const ap = db.appointments.find((x) => x.pid === d.pid && x.date === today() && x.status === 'checked-in');
@@ -104,6 +106,7 @@ export function takeBack(db, qid) {
   }
   db.labOrders = db.labOrders.filter((o) => !u.lab.includes(o.id));
   u.fitted.forEach(([id, st]) => { const o = db.labOrders.find((x) => x.id === id); if (o) Object.assign(o, { status: st, fittedOn: '' }); });
+  restoreForVisit(db, v.stockUsed);
   db.visits = db.visits.filter((y) => y.id !== v.id);
   Object.assign(q, { status: 'in' }); delete q.visitId; delete q.outTime;
   const ap = db.appointments.find((x) => x.pid === q.pid && x.date === today() && x.status === 'visited');
