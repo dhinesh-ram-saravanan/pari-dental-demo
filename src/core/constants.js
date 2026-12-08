@@ -21,7 +21,13 @@ export const PAY_MODES = ['Cash', 'UPI', 'Card', 'Account transfer'];
 export const COMPLAINTS = ['Tooth pain', 'Sensitivity', 'Bleeding gums', 'Broken tooth', 'Cleaning', 'Missing teeth', 'Wisdom tooth pain', 'Braces / crooked teeth', 'Check-up'];
 export const RELATIONS = ['Husband', 'Wife', 'Mother', 'Father', 'Son', 'Daughter', 'Brother', 'Sister', 'Friend'];
 // Quick picks that must not be given with a known allergy: [what the allergy note mentions, which medicines]
-export const ALLERGY_CLASH = [[/penicillin|amox/i, /amoxicillin|penicillin|augmentin/i], [/nsaid|ibuprofen|brufen|aspirin/i, /ibuprofen|aspirin|diclofenac/i], [/metronidazole|flagyl/i, /metronidazole/i], [/paracetamol|crocin|dolo/i, /paracetamol/i]];
+// [allergy written on the form, medicines (and common Indian brands) it rules out]
+export const ALLERGY_CLASH = [
+  [/penicillin|amox|augmentin|\bmox\b|clavam/i, /amox|ampicillin|penicillin|augmentin|\bmox\b|clavam/i],
+  [/nsaid|ibuprofen|brufen|aspirin|combiflam|zerodol|aceclofenac|diclofenac|voveran/i, /ibuprofen|brufen|combiflam|aspirin|diclofenac|voveran|aceclofenac|zerodol|ketorolac|naproxen/i],
+  [/metronidazole|flagyl/i, /metronidazole|flagyl/i],
+  [/paracetamol|crocin|dolo/i, /paracetamol|crocin|dolo|combiflam/i],
+];
 export const DECL = 'I understand the need for these questions to be answered truthfully. To the best of my knowledge, the answers I have given are accurate. I also understand it is very important to report any changes or updates in my medical status. I give permission to obtain from my physician any additional information regarding my medical history needed to provide me with the best treatment possible.';
 
 // Mutations. Each takes the (mutable) db and returns { ok, msg, ... } so the page can toast.

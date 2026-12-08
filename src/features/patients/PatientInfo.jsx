@@ -4,11 +4,15 @@ import { XCOLS } from '../../core/constants.js';
 import { fmtS, sortBy, today } from '../../core/format.js';
 import { go, run, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
+import { s as pl } from '../../shared/notices.js';
+import { itemText, pendingPlan } from '../../shared/patients.js';
 import Modal from '../../shared/ui/Modal.jsx';
 import { SortHeader } from '../../shared/ui/controls.jsx';
 import { exportRows, importSheet, importCounts, lastTreatment, parseSheet } from './importExcel.js';
 
 const SORT = { reg: (p) => p.reg, date: (p) => p.created, name: (p) => p.name.toLowerCase(), treat: (p) => p._t.toLowerCase(), mobile: (p) => p.mobile || '', address: (p) => (p.address || '').toLowerCase(), age: (p) => +ageOf(p) || 0, sex: (p) => p.sex || '', dob: (p) => p.dob || '9999' };
+// What is still to do, or else the last treatment.
+const treatCol = (db, p) => { const t = pendingPlan(db, p.id); return t.length ? 'To do: ' + t.map(itemText).join(', ') : lastTreatment(db, p); };
 const COLS = [['reg', 'Reg No.'], ['date', 'Date'], ['name', 'Name'], ['treat', 'Treatment'], ['mobile', 'Mobile number'], ['address', 'Address'], ['age', 'Age', 'num'], ['sex', 'Sex'], ['dob', 'DOB']];
 
 // SheetJS is large, so it is loaded only when Excel is actually used.
@@ -32,7 +36,7 @@ export default function PatientInfo() {
   const [imp, setImp] = useState(null);
   const s = f.q.trim().toLowerCase();
   const list = sortBy(db.patients.filter((p) => (!s || p.name.toLowerCase().includes(s) || (p.mobile || '').includes(s) || String(p.reg).includes(s) || (p.address || '').toLowerCase().includes(s)) &&
-    (f.cat === 'all' || p.cat === f.cat) && (!f.from || p.created >= f.from) && (!f.to || p.created <= f.to) && (f.src === 'all' || (f.src === 'imp' ? p.imported : !p.imported))).map((p) => ({ ...p, _t: lastTreatment(db, p) })), sort, SORT);
+    (f.cat === 'all' || p.cat === f.cat) && (!f.from || p.created >= f.from) && (!f.to || p.created <= f.to) && (f.src === 'all' || (f.src === 'imp' ? p.imported : !p.imported))).map((p) => ({ ...p, _t: treatCol(db, p) })), sort, SORT);
   const onFile = async (e) => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
@@ -56,7 +60,7 @@ export default function PatientInfo() {
         <label>Source<select value={f.src} onChange={(e) => set('src', e.target.value)}><option value="all">All</option><option value="imp">Imported from Excel</option><option value="new">Registered here</option></select></label>
         <label className="grow">Search<input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Name, Reg. No., mobile or address" /></label>
       </div>
-      <div className="summary" data-testid="preg-summary"><span><b>{list.length}</b> patients</span><span><b>{db.patients.filter((p) => p.imported).length}</b> imported from Excel</span></div>
+      <div className="summary" data-testid="preg-summary"><span><b>{list.length}</b> patient{pl(list.length)}</span><span><b>{db.patients.filter((p) => p.imported).length}</b> imported from Excel</span></div>
       <div className="list" style={{ overflow: 'auto' }} tabIndex={0} role="region" aria-label="Patient information table">
         <table className="tbl reg xl">
           <thead><tr>{COLS.map(([k, l, cls]) => <th key={k} className={cls}><SortHeader sort={sort} setSort={setSort} k={k} label={l} /></th>)}</tr></thead>
@@ -65,7 +69,7 @@ export default function PatientInfo() {
               <tr key={p.id} className="click" onClick={() => go('/patients/' + p.id)}>
                 <td>{p.reg}</td><td className="sm">{fmtS(p.created)}</td>
                 <td><a href={'#/patients/' + p.id} onClick={(e) => e.stopPropagation()}><b>{p.name}</b></a>{p.imported && <span className="tag"> Excel</span>}{!p.verified && <span className="tag warnt"> New form</span>}</td>
-                <td className="sm wrap">{p._t || <span className="muted">–</span>}</td><td className="sm">{p.mobile || <span className="muted">–</span>}</td><td className="sm wrap">{p.address}</td>
+                <td className="sm wrap" style={p._t.startsWith('To do: ') ? { color: 'var(--bad)' } : undefined}>{p._t || <span className="muted">–</span>}</td><td className="sm">{p.mobile || <span className="muted">–</span>}</td><td className="sm wrap">{p.address}</td>
                 <td className="num">{ageOf(p)}</td><td>{p.sex}</td><td className="sm">{p.dob ? fmtS(p.dob) : <span className="muted">–</span>}</td>
               </tr>
             ))}

@@ -90,6 +90,36 @@ describe('call and confirm: one list of everyone reception must ring', () => {
     expect(m.msg).toMatch(new RegExp(`^Moved to 09:30 on .+ · ${name}$`));
     expect(cancelBooking(db, db.appointments.at(-1).id).msg).toMatch(new RegExp(`^Booking cancelled · ${name}, 09:30 on `));
   });
+  it('treatment planned over two weeks ago and not done is chased, unless the patient is already coming', () => {
+    const pid = 'p6', c = { id: 'cx', pid, title: 'Filling – 36', status: 'open', opened: addDays(t, -40), items: [
+      { id: 'x1', name: 'Composite filling', teeth: ['36'], done: false, plannedOn: addDays(t, -30) },
+      { id: 'x2', name: 'Scaling', teeth: [], done: false, plannedOn: addDays(t, -3) }, // too recent
+      { id: 'x3', name: 'RCT', teeth: ['46'], done: false, dropped: { on: t, reason: 'Extracted' } }] };
+    db.cases.push(c);
+    db.visits.forEach((v) => { if (v.pid === pid) v.fu = 'done'; }); // no other reason to ring this patient
+    db.appointments = db.appointments.filter((a) => a.pid !== pid); db.queue = db.queue.filter((q) => q.pid !== pid);
+    db.labOrders = db.labOrders.filter((o) => o.pid !== pid);
+    const mine = () => [...callEntries(db).toCall, ...callEntries(db).called].filter((e) => e.pid === pid);
+    const e = mine()[0];
+    expect(mine()).toHaveLength(1);
+    expect(e).toMatchObject({ kind: 'plan', id: 'x1', book: 'Composite filling 36' });
+    expect(e.reason).toMatch(/^Composite filling 36 · advised \d\d\/\d\d\/\d\d$/);
+    const plans = callEntries(db).toCall.filter((x) => x.kind === 'plan');
+    expect(plans.map((x) => x.due)).toEqual([...plans.map((x) => x.due)].sort()); // oldest first
+    expect(callsDue(db).some((x) => x.kind === 'plan')).toBe(false); // not counted on the menu badge
+    entryCalled(db, e);
+    expect(callEntries(db).called.find((x) => x.pid === pid).kind).toBe('plan');
+    const b = bookAppt(db, pid, addDays(t, 2), '09:00', e.book);
+    expect(mine()).toEqual([]); // has a booking ahead
+    cancelBooking(db, b.id);
+    expect(callEntries(db).toCall.find((x) => x.pid === pid).id).toBe('x1'); // back on the list, not stuck as called
+    db.queue.push({ id: 'qx', pid, date: t, status: 'waiting' });
+    expect(mine()).toEqual([]); // here today
+    db.queue.pop();
+    expect(entryClose(db, e).ok).toBe(true);
+    expect(mine()).toEqual([]);
+    expect(c.items[0].done).toBe(false); // still planned on the record
+  });
   it('a patient with both a follow-up and a missed booking is listed once, as missed', () => {
     const fu = callEntries(db).toCall.find((e) => e.kind === 'fu');
     db.appointments.push({ id: 'ay', pid: fu.pid, date: addDays(t, -2), time: '10:00', reason: fu.reason, status: 'booked' });

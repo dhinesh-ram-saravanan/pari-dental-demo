@@ -4,7 +4,9 @@ import * as XLSX from 'xlsx';
 import { seed } from '../../core/seed.js';
 import { payDue } from '../billing/payments.js';
 import { applyImport, exportRows, importCounts, importSheet, parseSheet, xlDate } from './importExcel.js';
-import { REG_HEAD, caseRows, registerRange, registerTable, setRemark, toCsv } from './register.js';
+import { REG_HEAD, lastVisit, owingPatients, pendingRows, registerRange, registerRows, registerTable, setRemark, toCsv } from './register.js';
+import { ago, caseStory, storyEntries } from '../../shared/caseSheet.js';
+import { bal } from '../billing/balance.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -85,14 +87,6 @@ describe('Patient register downloads and case sheet', () => {
     const csv = toCsv([['Name', 'Remarks'], ['=HYPERLINK("x")', 'Paid, "cash"\nnext week'], [5826, '']]);
     expect(csv).toBe('"Name","Remarks"\r\n"\'=HYPERLINK(""x"")","Paid, ""cash""\nnext week"\r\n"5826",""');
   });
-  it('case sheet back lists each visit with its teeth, and the balance runs', () => {
-    const v = db.visits.find((x) => x.services.some((s) => s.teeth?.length) && x.stage !== 'checkout');
-    const rows = caseRows(db, v.pid), r = rows.find((x) => x.id === v.id);
-    expect(r.tooth).toBe([...new Set(v.services.flatMap((s) => s.teeth || []))].join(', '));
-    expect(r.done).toContain(v.services[0].name);
-    expect(r.done).not.toMatch(/^\d/);
-    expect(rows.at(-1).balance).toBe(rows.reduce((a, x) => a + x.charge - x.paid, 0));
-  });
 });
 
 describe('Log messages for patient actions', () => {
@@ -109,7 +103,85 @@ describe('Log messages for patient actions', () => {
     expect(setRemark(db, 'q:gone', 'x').ok).toBe(false);
   });
   it('a payment collected on the record names the patient', () => {
-    const p = db.patients.find((x) => caseRows(db, x.id).at(-1)?.balance > 0);
+    const p = db.patients.find((x) => bal(db, x.id) > 0);
     expect(payDue(db, p.id, 1, 'Cash').msg).toBe(`₹1 collected from ${p.name}`);
+  });
+});
+
+describe('Case sheet: the visit timeline', () => {
+  it('lists every visit oldest first with notes, Rx, tooth and money; the last balance is what the patient owes', () => {
+    const v = db.visits.find((x) => x.rx && x.services.some((y) => y.teeth?.length) && x.stage !== 'checkout') || db.visits.find((x) => x.services.some((y) => y.teeth?.length));
+    const es = storyEntries(db, v.pid), e = es.find((x) => x.id === v.id);
+    expect(es.map((x) => x.date)).toEqual([...es.map((x) => x.date)].sort());
+    expect(e).toMatchObject({ notes: v.notes, rx: v.rx || '', waiting: false });
+    expect(e.done.find((d) => d.tooth).tooth).toBe(v.services.find((y) => y.teeth?.length).teeth.join(', '));
+    expect(es.at(-1).balance).toBe(bal(db, v.pid));
+  });
+  it('shows today\'s visit before checkout, marked waiting, without putting its bill on the balance', () => {
+    const p = db.patients[2], before = bal(db, p.id);
+    db.visits.push({ id: 'vw', pid: p.id, caseId: null, date: '2099-01-01', services: [{ name: 'Scaling', teeth: [], price: 800 }], notes: 'Calculus ++', rx: 'Chlorhexidine mouthwash', total: 800, stage: 'checkout', complaint: 'Bleeding gums', nextReason: 'Review' });
+    const e = storyEntries(db, p.id).at(-1);
+    expect(e).toMatchObject({ id: 'vw', waiting: true, bill: 800, charge: 0, complaint: 'Bleeding gums', notes: 'Calculus ++', rx: 'Chlorhexidine mouthwash', balance: before });
+    expect(e.advice).toBe('Next visit: Review');
+  });
+  it('puts a payment made on its own in the timeline', () => {
+    const p = db.patients.find((x) => bal(db, x.id) > 0), before = bal(db, p.id);
+    payDue(db, p.id, 100, 'Cash');
+    const e = storyEntries(db, p.id).find((x) => x.payment);
+    expect(e).toMatchObject({ payment: 'Cash', paid: 100 });
+    expect(storyEntries(db, p.id).at(-1).balance).toBe(before - 100);
+  });
+  it('plans show done, not done (with the date advised) and dropped (with the reason); not-done items lead', () => {
+    const c = db.cases.find((x) => !x.ortho && x.items.length >= 2);
+    c.status = 'open';
+    Object.assign(c.items[0], { name: 'Composite filling', done: false, plannedOn: '2025-12-08' });
+    Object.assign(c.items[1], { done: false, dropped: { on: '2026-01-05', reason: 'RCT instead' } });
+    const st = caseStory(db, c.pid), plan = st.plans.find((x) => x.id === c.id);
+    expect(plan.items[0]).toMatchObject({ state: 'todo', on: '2025-12-08' });
+    expect(plan.items[1]).toMatchObject({ state: 'dropped', on: '2026-01-05', reason: 'RCT instead' });
+    expect(st.pending.some((x) => x.id === c.items[0].id)).toBe(true);
+    expect(st.pending.some((x) => x.id === c.items[1].id)).toBe(false);
+  });
+  it('says how long ago', () => {
+    expect(ago('2025-12-08', '2026-12-08')).toBe('12 months ago');
+    expect(ago('2026-12-05', '2026-12-08')).toBe('3 days ago');
+    expect(ago('2026-12-08', '2026-12-08')).toBe('today');
+    expect(ago('2024-06-01', '2026-12-08')).toBe('2 years ago');
+  });
+});
+
+describe('Patient register filters', () => {
+  it('reads any range, not only one year', () => {
+    const ds = db.visits.map((v) => v.date).sort();
+    db.visits.push({ ...db.visits[0], id: 'vold', date: '2020-03-04' });
+    const all = registerRange(db, '2020-01-01', ds.at(-1));
+    expect(all.some((r) => r.date === '2020-03-04')).toBe(true);
+    expect(all.length).toBe(registerRange(db, ds[0], ds.at(-1)).length + 1);
+  });
+  it('"Owes money" gives one line per patient with what they owe now', () => {
+    const ds = db.visits.map((v) => v.date).sort(), rows = registerRange(db, ds[0], ds.at(-1)), o = owingPatients(rows);
+    expect(new Set(o.map((r) => r.pid)).size).toBe(o.length);
+    o.forEach((r) => { expect(r.bal).toBe(bal(db, r.pid)); expect(r.bal).toBeGreaterThan(0); });
+    expect(o.length).toBe(new Set(rows.filter((r) => r.owes > 0).map((r) => r.pid)).size);
+  });
+  it('"Treatment still to do" lists each pending item with patient, tooth, date advised and last visit', () => {
+    const c = db.cases.find((x) => !x.ortho && x.items.length);
+    c.status = 'open'; Object.assign(c.items[0], { name: 'Composite filling', done: false, plannedOn: '2025-12-08', teeth: ['36'] });
+    const t = pendingRows(db).find((x) => x.id === c.items[0].id);
+    expect(t).toMatchObject({ since: '2025-12-08', teeth: ['36'], pid: c.pid, last: lastVisit(db, c.pid) });
+    expect(t.p.id).toBe(c.pid);
+    const since = pendingRows(db).map((x) => x.since);
+    expect(since).toEqual([...since].sort());
+  });
+  it('a complaint is not marked as planned', () => {
+    const p = db.patients[0], D = '2099-02-02';
+    db.cases = db.cases.filter((c) => c.pid !== p.id); db.labOrders = db.labOrders.filter((o) => o.pid !== p.id);
+    db.appointments.push({ id: 'ax', pid: p.id, date: D, time: '10:00', reason: '', status: 'booked' });
+    expect(registerRows(db, D).find((r) => r.pid === p.id)).toMatchObject({ proc: p.complaint, planned: false });
+    db.appointments.at(-1).reason = 'Composite filling 36';
+    expect(registerRows(db, D).find((r) => r.pid === p.id)).toMatchObject({ proc: 'Composite filling 36', planned: true });
+  });
+  it('the demo data registers every patient on or before their first visit', () => {
+    db.patients.forEach((p) => db.visits.filter((v) => v.pid === p.id).forEach((v) => expect(p.created <= v.date).toBe(true)));
   });
 });

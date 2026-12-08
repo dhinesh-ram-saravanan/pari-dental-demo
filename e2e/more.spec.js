@@ -115,8 +115,10 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   await notices.getByRole('button', { name: 'Show 1 hidden' }).click();
   await expect(dues).toHaveCount(1);
   await dues.getByRole('button', { name: 'View' }).click();
-  await expect(page.getByRole('combobox', { name: 'Payment' })).toHaveValue('owes'); // register, filtered to who owes
-  await page.goBack();
+  const duesDlg = page.getByRole('dialog', { name: /Pending dues/ }); // the same per-patient list as Overview
+  await expect(duesDlg.getByRole('region', { name: 'Pending dues log' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(duesDlg).toHaveCount(0);
 
   // Book a brand-new caller.
   await page.getByRole('button', { name: 'More front desk actions' }).click();
@@ -156,8 +158,6 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
   await expect(toast(page)).toContainText('Patient details saved');
   await page.goto('/#/patients/p5');
   await expect(page.locator('.sheetcard')).toContainText('Tailor');
-  await page.getByText('Tooth chart and treatment plans').click();
-  await page.getByText('Visits and prescriptions').click();
   await axe(page);
 
   // Team: add someone; they show under "Handled by" at checkout.
@@ -192,8 +192,8 @@ test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic sett
   await page.getByLabel('Treatment 2', { exact: true }).selectOption('other');
   await page.getByLabel('Treatment 2 name').fill('Desensitising varnish');
   await page.getByLabel('Price for treatment 2 (optional)').fill('300');
-  await page.getByRole('button', { name: 'Record sheet' }).click();
-  await expect(page.getByRole('dialog', { name: 'Mrs. Lakshmi Ramesh' })).toContainText('Treatment plan');
+  await page.getByRole('button', { name: 'Case sheet' }).click();
+  await expect(page.getByRole('dialog', { name: 'Mrs. Lakshmi Ramesh' })).toContainText('Not done yet: Composite filling 25');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over to reception');
@@ -228,8 +228,8 @@ test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic sett
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(toast(page)).toContainText('Clinic details saved');
   await axe(page);
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Reset demo data' }).click();
+  await page.getByRole('button', { name: 'Yes, remove everything' }).click();
   await expect(page.getByRole('heading', { name: 'Mrs. Lakshmi Ramesh' })).toBeVisible(); // back to the sample day
   await page.getByRole('link', { name: 'Clinic' }).click();
   await expect(page.locator('.li', { hasText: 'Night guard' })).toHaveCount(0);

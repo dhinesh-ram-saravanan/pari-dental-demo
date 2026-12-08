@@ -7,7 +7,7 @@ import { P, findPatients } from '../../shared/patients.js';
 import Menu from '../../shared/ui/Menu.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { Field } from '../../shared/ui/controls.jsx';
-import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, fittingBooked, labItemErrors, labOverdue, labText, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
+import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, daysSince, fittingBooked, labItemErrors, labOverdue, labText, missedFixing, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
 
 const dm = (d) => fmtS(d).slice(0, 5);
 
@@ -69,12 +69,12 @@ export default function LabWork() {
   const send = by('new', 'called').sort((a, b) => a.measuredOn.localeCompare(b.measuredOn)), out = by('picked').sort((a, b) => (a.expected || '9').localeCompare(b.expected || '9'));
   const arrived = by('arrived'), fitted = by('fitted').sort((a, b) => b.fittedOn.localeCompare(a.fittedOn));
   const row = (o) => {
-    const p = P(db, o.pid), appt = o.status !== 'fitted' && fittingBooked(db, o), told = !!o.calledOn;
+    const p = P(db, o.pid), appt = o.status !== 'fitted' && fittingBooked(db, o), told = !!o.calledOn, missed = missedFixing(db, o);
     const ready = `Hello ${p.name}, your ${o.name} has arrived at ${db.clinic.name}. ${appt ? 'Your fixing is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${appt ? '.' : ' to choose a time for fixing.'} Thank you.`;
     return (
       <li className="fd" key={o.id} data-lab={o.status}>
-        <span className={'tm' + (late.has(o.id) ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
-        <span className="who2"><PatientName p={p} /> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}</span>
+        <span className={'tm' + (late.has(o.id) || missed ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : missed ? 'Missed fixing' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : missed ? 'on ' + dm(missed.date) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
+        <span className="who2"><PatientName p={p} /> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}{o.status === 'arrived' && daysSince(o.arrivedOn) > 0 ? ` · back ${daysSince(o.arrivedOn)} day${daysSince(o.arrivedOn) === 1 ? '' : 's'}` : ''}</span>
           <span className="labtrail" aria-label="Progress">{labTrail(db, o).map(([l, d, done]) => <span key={l} className={done ? 'done' : ''}>{done ? '✓ ' : ''}{l}{d ? ' ' + dm(d) : ''}</span>)}</span>
         </span>
         <span className="st" />

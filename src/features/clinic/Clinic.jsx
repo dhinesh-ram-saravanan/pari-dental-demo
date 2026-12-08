@@ -6,6 +6,7 @@ import { Head } from '../../shared/PatientBits.jsx';
 import { remind } from '../../shared/contact.js';
 import { P } from '../../shared/patients.js';
 import { Segmented, Switch } from '../../shared/ui/controls.jsx';
+import Modal from '../../shared/ui/Modal.jsx';
 import { decideApproval, pendingAppr } from '../billing/payments.js';
 import { TeamTable } from './Team.jsx';
 
@@ -83,6 +84,7 @@ function Expenses({ db }) {
 
 function Settings({ db }) {
   const [f, setF] = useState({ name: db.clinic.name, phone: db.clinic.phone, addr: db.clinic.addr, email: db.clinic.email, template: db.clinic.template, pin: db.clinic.pin || '', rxText: (db.clinic.rx || []).join('\n') });
+  const [sure, setSure] = useState(false);
   const sample = db.patients[0], unknown = (f.template.match(/\{\w+\}/g) || []).filter((t) => !['{name}', '{clinic}', '{reason}', '{date}', '{phone}'].includes(t));
   return (
     <>
@@ -99,7 +101,16 @@ function Settings({ db }) {
       <button className="btn primary">Save</button>
     </form>
     <div className="danger"><p className="sm muted" style={{ margin: '0 0 8px' }}>Demo only: puts back the sample clinic and removes everything entered.</p>
-      <button type="button" className="btn ghost" onClick={() => { if (window.confirm('Reset all demo data?')) { resetDb(); setUi({ doc: null, co: null }); run(() => ({ ok: true, msg: 'Demo data reset' })); go('/doctor'); } }}>Reset demo data</button></div>
+      <button type="button" className="btn ghost" onClick={() => setSure(true)}>Reset demo data</button></div>
+    {sure && (
+      <Modal title="Reset demo data?" onClose={() => setSure(false)} maxWidth={460}>
+        <p>Are you sure? This removes everything entered and puts back the sample clinic. It cannot be undone.</p>
+        <div className="row-actions" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
+          <button type="button" className="btn ghost" data-autofocus onClick={() => setSure(false)}>Cancel</button>
+          <button type="button" className="btn primary" onClick={() => { resetDb(); setUi({ doc: null, co: null }); run(() => ({ ok: true, msg: 'Demo data reset' })); go('/doctor'); }}>Yes, remove everything</button>
+        </div>
+      </Modal>
+    )}
     </>
   );
 }

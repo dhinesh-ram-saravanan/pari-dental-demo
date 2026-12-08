@@ -19,18 +19,18 @@ export default function Calendar() {
   const day = ui.calDay || days[0]; // earlier days can be opened to see who did not come
   const strip = days.includes(day) ? days : [...Array(7)].map((_, i) => addDays(day, i));
   const appts = db.appointments.filter((a) => a.date === day && a.status !== 'cancelled').sort((a, b) => a.time.localeCompare(b.time));
-  const { toCall, called } = callEntries(db);
+  const { toCall: all, called } = callEntries(db), toCall = all.filter((e) => e.kind !== 'plan'), plan = all.filter((e) => e.kind === 'plan');
   const shift = (n) => { const s = addDays(strip[0], n); setWs(s); setUi({ calDay: s }); };
   // One row per patient to ring: lab work arrived, a missed booking, or a follow-up the doctor asked for.
   const fuRow = (e, isCalled) => {
-    const p = P(db, e.pid), od = e.kind !== 'lab' && e.due < t, dm = (d) => fmtS(d).slice(0, 5);
-    const msg = e.kind === 'lab' ? `Hello ${p.name}, your ${e.book.replace(/ (fixing|fitting)$/, '')} has arrived at ${db.clinic.name}. ${e.apptId ? 'Your fixing is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${e.apptId ? '.' : ' to choose a time for fixing.'} Thank you.` : remind(db, p, e.kind === 'missed' ? t : e.due, e.book);
+    const p = P(db, e.pid), od = (e.kind === 'fu' || e.kind === 'missed') && e.due < t, dm = (d) => fmtS(d).slice(0, 5);
+    const msg = e.kind === 'lab' ? `Hello ${p.name}, your ${e.book.replace(/ (fixing|fitting)$/, '')} has arrived at ${db.clinic.name}. ${e.apptId ? 'Your fixing is already booked. If you would like to come earlier, please call' : 'Please call'} ${db.clinic.phone}${e.apptId ? '.' : ' to choose a time for fixing.'} Thank you.` : remind(db, p, e.kind === 'fu' ? e.due : t, e.book);
     const closeIt = e.kind === 'lab' ? { label: 'Open lab work', onClick: () => go('/lab') } : { label: 'No visit needed', onClick: () => run((d) => entryClose(d, e)) };
     // a missed booking is moved to a new slot; the others get a fresh booking with the reason filled in
     const book = () => setUi({ book: e.kind === 'missed' ? { resched: e.id } : e.apptId ? { resched: e.apptId } : { pid: p.id, reason: e.book } });
     return (
       <li className="fd" key={e.key} data-kind={e.kind}>
-        <span className={'tm' + (od && !isCalled ? ' lt' : '')}>{isCalled ? dm(e.calledOn) : e.kind === 'lab' ? 'Lab' : e.kind === 'missed' ? 'Missed' : od ? 'Overdue' : e.due === t ? 'Today' : dm(e.due)}{!isCalled && (od || e.kind === 'lab') && <small>{e.kind === 'lab' ? 'arrived' : dm(e.due)}</small>}{isCalled && <small>called</small>}</span>
+        <span className={'tm' + (od && !isCalled ? ' lt' : '')}>{isCalled ? dm(e.calledOn) : e.kind === 'lab' ? 'Lab' : e.kind === 'missed' ? 'Missed' : e.kind === 'plan' ? 'To do' : od ? 'Overdue' : e.due === t ? 'Today' : dm(e.due)}{!isCalled && (od || e.kind === 'lab') && <small>{e.kind === 'lab' ? 'arrived' : dm(e.due)}</small>}{isCalled && <small>called</small>}</span>
         <span className="who2"><PatientName p={p} /> <span className="rs">{e.reason}</span></span><span />
         <span className="acts">
           <button type="button" className={'btn sm' + (isCalled || e.kind === 'lab' ? ' primary' : '')} onClick={book}>{e.apptId ? 'Move earlier' : e.kind === 'lab' ? 'Book fixing' : e.kind === 'missed' ? 'Rebook' : 'Book'}</button>
@@ -43,7 +43,7 @@ export default function Calendar() {
   };
   return (
     <div className="calm fdesk">
-      <div className="ch"><div><h1>Calendar</h1><p className="lede">Bookings and patients to call back.</p></div><div className="row-actions">{day !== t && <button type="button" className="btn ghost" onClick={() => { setWs(t); setUi({ calDay: t }); }}>Today</button>}<button type="button" className="btn primary" onClick={() => setUi({ book: { date: day } })}>+ Book appointment</button></div></div>
+      <div className="ch"><div><h1>Appointments calendar</h1><p className="lede">Bookings and patients to call back.</p></div><div className="row-actions">{day !== t && <button type="button" className="btn ghost" onClick={() => { setWs(t); setUi({ calDay: t }); }}>Today</button>}<button type="button" className="btn primary" onClick={() => setUi({ book: { date: day } })}>+ Book appointment</button></div></div>
       <div className="twocol">
         <section aria-label="Bookings"><h2 className="grp">Bookings <span>{appts.length}</span></h2>
           <div className="week">
@@ -72,6 +72,8 @@ export default function Calendar() {
         <section>
           <h2 className="grp">To call <span>{toCall.length}</span>{toCall.some((e) => e.due > t) && <small className="sm muted" style={{ fontWeight: 500, marginLeft: 8 }}>{toCall.filter((e) => e.due <= t).length} due now, the rest later this week</small>}</h2>
           <ul className="rows fdl" data-testid="to-call">{toCall.map((v) => fuRow(v, false))}{!toCall.length && <li className="empty-line">No one to call.</li>}</ul>
+          <h2 className="grp" style={{ marginTop: 28 }}>Treatment still to do <span>{plan.length}</span><small className="sm muted" style={{ fontWeight: 500, marginLeft: 8 }}>planned over 2 weeks ago, not done</small></h2>
+          <ul className="rows fdl" data-testid="plan-to-call">{plan.map((v) => fuRow(v, false))}{!plan.length && <li className="empty-line">Nothing waiting.</li>}</ul>
           <h2 className="grp" style={{ marginTop: 28 }}>Called, not booked yet <span>{called.length}</span></h2>
           <ul className="rows fdl" data-testid="called">{called.map((v) => fuRow(v, true))}{!called.length && <li className="empty-line">Nobody waiting to book.</li>}</ul>
         </section>

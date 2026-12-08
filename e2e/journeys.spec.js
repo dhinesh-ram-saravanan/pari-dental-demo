@@ -103,7 +103,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await page.getByRole('button', { name: 'Hand over to reception' }).click();
     await expect(toast(page)).toContainText('Lakshmi Ramesh handed over to reception');
     await expect(page.getByTestId('chair-status')).toContainText('Chair free');
-    await page.getByRole('button', { name: /Saranya Devi/ }).click(); // expands her sheet inline
+    await page.locator('.rowbtn', { hasText: 'Saranya Devi' }).click(); // expands her sheet inline (her row also has a "Call in" button)
     await expect(page.locator('.rowsheet')).toContainText('Pain in lower right back tooth');
     await page.screenshot({ path: 'screenshots/desktop-doctor-idle.png', fullPage: true });
     await axe(page);

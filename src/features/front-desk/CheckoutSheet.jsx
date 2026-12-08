@@ -24,7 +24,7 @@ export default function CheckoutSheet() {
   const save = () => {
     const over = (+co.paid || 0) - due;
     if (over > 0 && !window.confirm(`${inr(+co.paid)} is ${inr(over)} more than the total due. Keep ${inr(over)} as an advance?`)) return;
-    if (!run((d) => checkout(d, co)).ok) return;
+    if (!run((d) => checkout(d, { ...co, paid: co.paid === '' ? '0' : co.paid })).ok) return; // an empty box is saved as nothing paid, as the button says
     const rest = { ...ui.coDrafts }, now = getDb(); delete rest[co.qid];
     // the receipt for this visit prints straight away
     setUi({ co: null, coDrafts: rest, print: <ReceiptPrint db={now} visit={now.visits.find((y) => y.id === v.id)} /> });
@@ -48,7 +48,7 @@ export default function CheckoutSheet() {
       <div className="sec">Payment</div>
       <div className="amt">₹<input type="number" min="0" step="1" inputMode="numeric" data-autofocus value={co.paid} aria-label="Amount received" onChange={(e) => set({ paid: e.target.value })} /></div>
       <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Amount">
-        {chip(co.paid !== '' && paid === due, 'Full', () => set({ paid: String(due) }))}{chip(co.paid === '0', 'Nothing today', () => set({ paid: '0' }))}
+        {chip(co.paid !== '' && paid === due, `Full ${inr(Math.max(due, 0))}`, () => set({ paid: String(Math.max(due, 0)) }))}{chip(co.paid === '0', 'Nothing today', () => set({ paid: '0' }))}
       </div>
       <div className="chips paymode" role="group" aria-label="Paid by"><span className="sm muted">Paid by</span>
         {PAY_MODES.map((m) => chip(co.mode === m, m, () => set({ mode: m })))}
@@ -86,7 +86,7 @@ export default function CheckoutSheet() {
         <span><b>{inr(paid)}</b> received · {nb < 0 ? 'advance ' + inr(-nb) : 'balance ' + inr(nb)}</span>
         <span className="row-actions">
           {co.nextMode !== 'none' && p.mobile && <a className="btn wa" href={waLink(p, remind(db, p, co.date, co.reason, co.nextMode === 'book' ? co.time : ''))} {...linkTarget(waLink(p, ''))}>WhatsApp</a>}
-          <button type="button" className="btn primary lg" onClick={save}>Save</button>
+          <button type="button" className="btn primary lg" onClick={save}>{co.paid === '' ? 'Save — nothing paid today' : 'Save'}</button>
         </span>
       </div>
     </Modal>

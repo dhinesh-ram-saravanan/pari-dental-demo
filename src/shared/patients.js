@@ -7,10 +7,11 @@ export const alertsOf = (p) => [...(p.med || []), ...(p.allergy ? ['Allergy: ' +
 export const openCases = (db, pid) => db.cases.filter((c) => c.pid === pid && c.status === 'open');
 // Treatment planned but not done yet (not dropped), with the date it was planned. Ortho packages are monthly, so they are left out.
 // A plan item may carry plannedOn (date added) and dropped: { on, reason } (no longer needed).
+const NOT_TREATMENT = /^(Consultation|IOPA X-ray|OPG|Review)$/; // check-ups and X-rays are not work left to do
 export const pendingPlan = (db, pid) => db.cases.filter((c) => c.status === 'open' && !c.ortho && (!pid || c.pid === pid))
-  .flatMap((c) => c.items.filter((x) => !x.done && !x.dropped).map((x) => ({ ...x, pid: c.pid, caseId: c.id, caseTitle: c.title, since: x.plannedOn || c.opened })))
+  .flatMap((c) => c.items.filter((x) => !x.done && !x.dropped && !NOT_TREATMENT.test(x.name)).map((x) => ({ ...x, pid: c.pid, caseId: c.id, caseTitle: c.title, since: x.plannedOn || c.opened })))
   .sort((a, b) => a.since.localeCompare(b.since));
-export const caseLine = (c) => `${c.title} · ${c.ortho ? 'month ' + Math.max(1, c.items.filter((x) => x.done && x.name === 'Monthly adjustment').length + 1) : `${c.items.filter((x) => x.done).length} of ${c.items.length} done`}`;
+export const caseLine = (c) => `${c.title} · ${c.ortho ? 'month ' + Math.max(1, c.items.filter((x) => x.done && x.name === 'Monthly adjustment').length + 1) : `${c.items.filter((x) => x.done).length} of ${c.items.filter((x) => !x.dropped).length} done`}`;
 export const treaters = (db) => db.staff.filter((s) => s.active && (s.role === 'Doctor' || s.role === 'Junior doctor'));
 export const itemText = (x) => x.name + (x.teeth?.length ? ' ' + x.teeth.join(',') : '') + (x.step ? ` (${x.step.toLowerCase()})` : '');
 // Search by name, Reg. No. or mobile (spaces, +91 and a leading 0 are ignored).
@@ -23,6 +24,6 @@ export const procOf = (db, pid, reason) => {
   if (reason) return reason;
   const lab = (db.labOrders || []).find((o) => o.pid === pid && o.status === 'arrived'); // back from the lab: here for the fixing
   if (lab) return `${lab.name}${lab.teeth?.length ? ' ' + lab.teeth.join(',') : ''} fixing`;
-  const c = openCases(db, pid)[0], n = c && c.items.find((x) => !x.done);
+  const c = openCases(db, pid)[0], n = c && c.items.find((x) => !x.done && !x.dropped);
   return n ? itemText(n) : P(db, pid).complaint || 'Consultation';
 };

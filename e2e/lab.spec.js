@@ -115,7 +115,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Zirconia crown');
   await expect(page.getByLabel('Step for treatment 1')).toHaveValue('fit');
   await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('0'); // already charged at the measurement
-  await expect(page.getByText('Still planned')).toContainText('Scaling & polishing'); // the plan made last time
+  await expect(page.getByTestId('not-done')).toContainText('Scaling & polishing'); // the plan made last time, listed to tap (not filled in)
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(page.getByRole('button', { name: 'Tooth 36, Crown' })).toHaveCount(0); // chair is free now
   await page.goto('/#/calendar');
@@ -124,7 +124,6 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await page.getByRole('button', { name: /Show fixed \(1\)/ }).click();
   await expect(page.locator('li.fd[data-lab=fitted]')).toContainText('Lakshmi Ramesh');
   await page.goto('/#/patients/p1');
-  await page.getByText('Tooth chart and treatment plans').click();
   await expect(page.locator('.tooth[title="Tooth 36, Crown"]')).toBeVisible();
 
   // The supplier's charge is in this month's expenses; Zirconia crown is flagged as lab work in the price list.

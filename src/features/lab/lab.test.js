@@ -8,7 +8,7 @@ import { bookAppt } from '../calendar/booking.js';
 import { handOver, takeBack } from '../doctor/visit.js';
 import { checkout, coInit, reopenCheckout } from '../front-desk/checkout.js';
 import { addToQueue, curQ, sendIn, tq } from '../front-desk/queue.js';
-import { addLabItem, advanceLab, backLab, cancelLab, labDue, labFor, labItemErrors, labNotCollected, labOverdue, labToCall, labToSend, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
+import { addLabItem, advanceLab, backLab, cancelLab, labDue, labFor, labItemErrors, labNotCollected, labOverdue, labToCall, labToSend, labStatusLine, labTrail, markArrived, markTold, missedFixing, setLabDetails } from './lab.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -93,6 +93,34 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // still in today's queue (at checkout)
     bookAppt(db, cur.pid, addDays(t, 2), '09:00', 'PFM crown 36 fixing');
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // booked: nothing to chase
+  });
+  it('a fixing date that passed without the patient is flagged as missed, with how long it has waited', () => {
+    const { cur } = seePatient([rec('measure')]);
+    const o = labFor(db, cur.pid).at(-1), dm = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
+    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · lab not told yet`);
+    advanceLab(db, o.id);
+    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · lab told, waiting for pickup`);
+    advanceLab(db, o.id); setLabDetails(db, o.id, { lab: 'Precision Dental Lab', expected: addDays(t, 7), cost: '' });
+    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · at Precision Dental Lab · due back ${dm(addDays(t, 7))}`);
+    markArrived(db, o.id);
+    expect(labStatusLine(db, o)).toBe(`Back ${dm(t)} · patient not told yet`);
+    o.arrivedOn = addDays(t, -18);
+    const appt = { id: 'ax', pid: cur.pid, date: addDays(t, -2), time: '10:00', reason: 'PFM crown 36 fixing', status: 'booked' };
+    db.appointments.push({ ...appt, id: 'other', reason: 'Scaling', date: addDays(t, -1) }); // another booking does not count
+    expect(missedFixing(db, o)).toBeUndefined();
+    db.appointments.push(appt);
+    expect(missedFixing(db, o)).toBe(appt);
+    expect(labStatusLine(db, o)).toBe(`Back ${dm(o.arrivedOn)} (18 days ago) · missed fixing on ${dm(appt.date)}`);
+    expect(labTrail(db, o).at(-1)).toEqual(['Missed fixing', appt.date, false]);
+    appt.status = 'missed'; // reception marked it on the call list
+    expect(missedFixing(db, o)).toBe(appt);
+    appt.status = 'checked-in'; // they did come
+    expect(missedFixing(db, o)).toBeUndefined();
+    appt.status = 'booked';
+    const next = bookAppt(db, cur.pid, addDays(t, 3), '11:00', 'PFM crown 36 fixing'); // rebooked: no longer missed
+    expect(next.ok).toBe(true);
+    expect(missedFixing(db, o)).toBeUndefined();
+    expect(labStatusLine(db, o)).toBe(`Back ${dm(o.arrivedOn)} (18 days ago) · fixing booked ${dm(addDays(t, 3))}`);
   });
   it('fitting closes the lab item, marks the chart and finishes the plan item', () => {
     const { cur } = seePatient([rec('measure')]);

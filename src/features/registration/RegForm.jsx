@@ -26,16 +26,17 @@ export default function RegForm({ initial, kiosk, self, onSave }) {
   }, [E]);
 
   // Format mistakes show as soon as the field is left; "required" only on submit.
+  // A field shows its error or its hint, never both, in one line kept free for it (.regform in forms.css), so nothing moves under the finger.
   const check = (k) => { if (r[k] === '' || r[k] == null) return; const msg = validateReg(r)[k]; if (msg) setE((e) => ({ ...e, [k]: msg })); };
   const TEL = { mobile: 1, emergNo: 1 }, AUTO = { name: 'name', mobile: 'tel-national', email: 'email', address: 'street-address' };
   const input = (k, label, o = {}) => {
     const num = k in DIGIT_FIELDS, left = TEL[k] && r[k] && r[k].length < 10 ? `${r[k].length} of 10 digits` : o.hint;
     const el = (
       <input type={o.type || (num && k !== 'age' ? 'tel' : 'text')} value={r[k] ?? ''} inputMode={num ? 'numeric' : o.type === 'email' ? 'email' : undefined} pattern={num ? '[0-9]*' : undefined}
-        placeholder={o.ph} readOnly={o.readOnly} aria-required={o.req || undefined} list={o.list} autoComplete={(self && AUTO[k]) || 'off'} autoCapitalize={k === 'name' ? 'words' : o.type === 'email' ? 'none' : undefined} spellCheck={o.type === 'email' ? false : undefined}
+        aria-label={label} placeholder={o.ph} readOnly={o.readOnly} aria-required={o.req || undefined} list={o.list} autoComplete={(self && AUTO[k]) || 'off'} autoCapitalize={k === 'name' ? 'words' : o.type === 'email' ? 'none' : undefined} spellCheck={o.type === 'email' ? false : undefined}
         onChange={(e) => set(k, clean(k, e.target.value))} onBlur={() => check(k)} />
     );
-    return <Field label={label} error={E[k]} req={o.req} hint={left} style={o.style}>{TEL[k] ? <span className="telwrap"><span aria-hidden="true">+91</span>{el}</span> : el}</Field>;
+    return <Field label={label} error={E[k]} req={o.req} hint={E[k] ? undefined : left} style={o.style}>{TEL[k] ? <span className="telwrap"><span aria-hidden="true">+91</span>{el}</span> : el}</Field>;
   };
   const setDob = (part, v) => {
     const n = { ...r, [part]: v }, { dob, error } = dobFromParts(n.dobD, n.dobM, n.dobY);
@@ -55,13 +56,13 @@ export default function RegForm({ initial, kiosk, self, onSave }) {
   }
 
   return (
-    <form ref={form} onSubmit={submit} noValidate>
+    <form ref={form} className="regform" onSubmit={submit} noValidate>
       <p className="sm muted" style={{ margin: '0 0 10px' }}>Fields marked <span className="req">*</span> are needed.</p>
       <section className="panel"><h2>Patient details</h2>
         {!r.id && <p className="autodate">Date <b>{fmtD(today())}</b> <span className="sm muted">· today, filled in for you</span></p>}
         <div className="fgrid3">
           {input('name', 'Full name', { req: true, style: { gridColumn: 'span 2' } })}
-          <Field label="Title"><select value={r.title} onChange={(e) => { titleSet.current = true; set('title', e.target.value); }}>{TITLES.map((t) => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Title"><select aria-label="Title" value={r.title} onChange={(e) => { titleSet.current = true; set('title', e.target.value); }}>{TITLES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         </div>
         <div className="fgrid3">
           <div className={E.sex ? 'bad' : ''}>

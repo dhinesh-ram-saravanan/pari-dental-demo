@@ -150,6 +150,8 @@ export function seed() {
       status: ['picked', 'new', 'arrived'][n], lab: 'Precision Dental Lab', expected: [d(-1), d(6), d(-2)][n], cost: '',
       calledLabOn: [d(-8), '', d(-10)][n], pickedOn: [d(-7), '', d(-9)][n], arrivedOn: n === 2 ? d(-1) : '', fittedOn: '' });
   });
+  // a patient is registered on or before their first visit
+  patients.forEach((p) => { const first = visits.reduce((m, v) => (v.pid === p.id && v.date < m ? v.date : m), p.created); p.created = first; });
   const db = { seededOn: t, clinic, labOrders, services, patients, cases, visits, payments, appointments, queue: q, charts, expenses, approvals, inventory, invLog, reports: [],
     staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, logs: [], nextReg: 6001 + NAMES.length + 1 };
   // one sample report

@@ -2,32 +2,38 @@ import { MARKS, NEXTS, RX } from '../../core/constants.js';
 import { fmtD, inr, sum, today } from '../../core/format.js';
 import { go, run, setUi, toast, update } from '../../core/store.js';
 import { FormCard, Head, VisitsList } from '../../shared/PatientBits.jsx';
-import { P, SV, itemText, openCases, procOf } from '../../shared/patients.js';
+import { P, SV, itemText, openCases, pendingPlan, procOf } from '../../shared/patients.js';
 import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { Segmented } from '../../shared/ui/controls.jsx';
 import { labFor, labText } from '../lab/lab.js';
 import { RxPrint } from './RxPrint.jsx';
-import { blankRec, recFromItem, rxAdd, rxClash, setChart, stepFor } from './draft.js';
-import { handOver } from './visit.js';
+import { agoText, blankRec, nextReasonFor, noteFor, recFromItem, rxAdd, rxClash, rxNeedsCheck, setChart, stepFor } from './draft.js';
+import { dropItem, handOver } from './visit.js';
 
 // Patient in the chair: form card, chart, today's treatment record, hand over.
 export function Consult({ db, cur, d }) {
   const p = P(db, cur.pid), set = (patch) => setUi({ doc: { ...d, ...patch } });
   const cs = openCases(db, p.id), c = db.cases.find((x) => x.id === d.caseId), items = c ? c.items : [];
-  const used = new Set(d.recs.map((r) => r.planItemId).filter(Boolean)), pending = items.filter((x) => !x.done && !used.has(x.id));
+  const used = new Set(d.recs.map((r) => r.planItemId).filter(Boolean)), pending = items.filter((x) => !x.done && !x.dropped && !used.has(x.id));
+  const notDone = pendingPlan(db, p.id).filter((x) => !used.has(x.id)); // every open plan, oldest first
   // A plan stays open while anything is still planned or a next visit is asked for.
   const measuring = d.recs.some((r) => r.name && r.when === 'measure'), orders = labFor(db, p.id);
   const closeIt = d.close ?? (pending.length === 0 && !d.nextIn && !d.recs.some((r) => r.name && ['later', 'measure', 'sitting'].includes(r.when)));
   const sitNo = (r) => (items.find((x) => x.id === r.planItemId)?.sittings || 0) + 1;
-  const nextReason = d.reasonTouched ? d.nextReason : pending[0] ? itemText(pending[0]) : p.cat === 'o' ? 'Monthly adjustment' : 'Review';
+  const nextReason = d.reasonTouched ? d.nextReason : nextReasonFor(d.recs, notDone, p.cat);
   // Clinical notes start from each treatment's usual note; the doctor can change every word.
-  const notes = d.notesTouched ? d.notes : [...new Set(d.recs.filter((r) => r.when !== 'later' && r.when !== 'measure').map((r) => SV(db, r.svcId)?.note).filter(Boolean))].join(' ');
+  const notes = d.notesTouched ? d.notes : [...new Set(d.recs.map((r) => noteFor(db, r, sitNo(r))).filter(Boolean))].join(' ');
   const lastRx = db.visits.filter((v) => v.pid === p.id && v.rx).sort((a, b) => b.date.localeCompare(a.date))[0]?.rx;
   const addRx = (text) => {
     const r = rxAdd(d.rx, text), c = r.added && rxClash(p, r.added);
     if (!r.added) return toast('Already in the prescription');
-    if (c && !window.confirm(`${p.name} has an allergy noted: ${c.allergy}. Add “${c.line}” anyway?`)) return;
-    set({ rx: r.rx });
+    if (c && !window.confirm(`${p.name} has an allergy noted: ${c.allergy}. Add “${c.line}” anyway?`)) {
+      // "Repeat last prescription": the other medicines still go in, only the clashing ones are left out
+      const rest = r.added.split('\n').filter((l) => !c.lines.includes(l)).join('\n');
+      if (rest) set({ rx: rxAdd(d.rx, rest).rx, rxOk: rxAdd(d.rx, rest).rx });
+      return;
+    }
+    set({ rx: r.rx, rxOk: r.rx });
   };
   const filled = d.recs.filter((r) => r.name && r.when !== 'later'), later = d.recs.filter((r) => r.name && r.when === 'later').length, noPrice = filled.filter((r) => r.price === '').length, tot = sum(filled, (r) => +r.price || 0);
   const setRec = (i, patch) => set({ recs: d.recs.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
@@ -60,16 +66,30 @@ export function Consult({ db, cur, d }) {
     const tt = [...d.teeth].sort().join(', '), k = d.recs.findIndex((r) => !r.teeth && (!r.svcId || SV(db, r.svcId)?.marks || r.svcId === 'other'));
     set({ recs: k >= 0 ? d.recs.map((r, j) => (j === k ? { ...r, teeth: tt } : r)) : [...d.recs, blankRec(tt)], teeth: [] });
   };
-  const fromPlan = (it) => { const r = recFromItem(db, it, p.id), e = d.recs.findIndex((x) => !x.name); set({ recs: e >= 0 ? d.recs.map((x, j) => (j === e ? r : x)) : [...d.recs, r] }); };
-  const save = () => { if (run((x) => handOver(x, { ...d, nextReason, notes, close: closeIt })).ok) setUi({ doc: null }); };
+  // Typed medicines are checked too: once, when printing or handing over, and not again for the same text.
+  const rxOkay = () => { const c = rxNeedsCheck(p, d); if (!c) return true; const ok = window.confirm(`${p.name} has an allergy noted: ${c.allergy}. The prescription has “${c.line}”. Continue anyway?`); if (ok) set({ rxOk: d.rx }); return ok; };
+  const fromPlan = (it) => {
+    const r = recFromItem(db, it, p.id), other = it.caseId && it.caseId !== d.caseId, recs = other ? d.recs.map((x) => ({ ...x, planItemId: null })) : d.recs, e = recs.findIndex((x) => !x.name);
+    set({ recs: e >= 0 ? recs.map((x, j) => (j === e ? r : x)) : [...recs, r], ...(other ? { caseId: it.caseId, close: null } : {}) });
+  };
+  const drop = (x) => { const why = window.prompt(`Why is ${itemText(x)} no longer needed? For example: RCT instead`, 'Not needed'); if (why !== null) run((dd) => dropItem(dd, x.caseId, x.id, why)); };
+  const complaint = cur.complaint ? ["Today's complaint", cur.complaint] : p.complaint ? [p.created ? `Complaint noted ${fmtD(p.created)}` : 'Complaint', p.complaint] : null;
+  const save = () => { if (rxOkay() && run((x) => handOver(x, { ...d, nextReason, notes, close: closeIt })).ok) setUi({ doc: null }); };
   return (
     <>
       <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · sent in by reception</div>
-      <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Record sheet</button>
+      <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Case sheet</button>
         {/* the doctor usually hands these over himself, before the patient goes back to reception */}
-        <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
+        <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? rxOkay() && setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
         <button type="button" className="btn ghost" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button></Head>
       <FormCard p={p} />
+      {complaint && <p className="sm" style={{ margin: '10px 0' }}><b>{complaint[0]}:</b> {complaint[1]}</p>}
+      {notDone.length > 0 && (
+        <div className="labnote" data-testid="not-done"><b>Not done yet:</b>
+          {notDone.map((x) => <div key={x.id} style={{ marginTop: 4 }}><button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{itemText(x)}</button> · advised {fmtD(x.since)} ({agoText(x.since, today())}) · <button type="button" className="linkbtn" aria-label={`Drop ${itemText(x)}`} onClick={() => drop(x)}>Drop</button></div>)}
+          <div className="sm muted" style={{ marginTop: 4 }}>Tap a treatment to add it to today's record.</div>
+        </div>
+      )}
       {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the lab (${fmtD(o.arrivedOn)}). Ready to fit.` : o.status === 'picked' ? `is with the lab${o.lab ? ', ' + o.lab : ''}${o.expected ? ', due back ' + fmtD(o.expected) : ''}.` : `was measured on ${fmtD(o.measuredOn)} and has not been collected by the lab yet.`}</p>)}
       <div className="panel">
         <div className="ph"><h2>Examination</h2>
@@ -104,7 +124,6 @@ export function Consult({ db, cur, d }) {
           </div>
         ))}
         <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => set({ recs: [...d.recs, blankRec([...d.teeth].sort().join(', '))], teeth: [] })}>+ Add treatment</button>
-        {pending.length > 0 && <p className="sm muted" style={{ margin: '12px 0 0' }}>Still planned: {pending.map((x, i) => <span key={x.id}>{i > 0 && ', '}<button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{itemText(x)}</button></span>)}</p>}
         <label style={{ marginTop: 12 }}>Clinical notes<textarea rows="2" value={notes} placeholder="Findings and what was done. Filled in from the treatments you choose." onChange={(e) => set({ notes: e.target.value, notesTouched: true })} /></label>
         <label>Remarks for the register (optional)<input value={d.remarks} placeholder="Shown in the patient register" onChange={(e) => set({ remarks: e.target.value })} /></label>
         <div className="sec">Next visit</div>

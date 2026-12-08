@@ -6,7 +6,7 @@ import { navCounts } from './navCounts.js';
 const LABELS = { '/front-desk': 'Front desk', '/calendar': 'Appointments calendar', '/doctor': 'Today', '/overview': 'Overview', '/patients/treatment': 'Patient register', '/patients/info': 'Patient information', '/inventory': 'Inventory', '/lab': 'Lab work', '/reports': 'Reports', '/team': 'Team', '/clinic': 'Clinic', '/logs': 'Logs' };
 const NAV = {
   reception: ['/front-desk', '/calendar', '#Patients', '/patients/treatment', '/patients/info', '/lab', '/inventory', '/reports', '/team', '/logs'],
-  doctor: ['/doctor', '/overview', '#Patients', '/patients/treatment', '/patients/info', '/lab', '/reports', '/inventory', '/logs', '/clinic'],
+  doctor: ['/doctor', '/front-desk', '/calendar', '/overview', '#Patients', '/patients/treatment', '/patients/info', '/lab', '/reports', '/inventory', '/logs', '/clinic'],
 };
 export const HOME = { reception: '/front-desk', doctor: '/doctor' };
 
@@ -15,7 +15,7 @@ export function Sidebar({ route }) {
   const inPatients = route.startsWith('/patients'), open = ui.pOpen || inPatients;
   // on a phone the menu is a sideways strip: keep the current page in view
   useEffect(() => { const on = document.querySelector('#nav a.on'); if (on && window.innerWidth < 900) on.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [route]);
-  const active = (k) => route === k || route.startsWith(k + '/') || (k === '/front-desk' && route.startsWith('/register')) || (k === '/patients/treatment' && inPatients && route !== '/patients/info');
+  const active = (k) => route === k || route.startsWith(k + '/') || (k === '/front-desk' && route.startsWith('/register')) || (k === '/patients/info' && route === '/patients') || (k === '/patients/treatment' && inPatients && route !== '/patients' && route !== '/patients/info');
   return (
     <aside id="side">
       <div className="brand"><span className="logo"><Icon name="tooth" /></span><div><b>{db.clinic.name}</b><span className="demo">Demo</span></div></div>

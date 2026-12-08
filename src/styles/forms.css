@@ -15,3 +15,6 @@
 .autodate{margin:-4px 0 14px}
 input[readonly]{background:var(--sunk);color:var(--muted)}
 
+/* Registration form: one line kept free under every field for its hint or error, so nothing moves while filling. */
+.regform .field>.hint,.regform .field>em{line-height:18px;margin-top:4px}
+.regform .field:not(:has(>.hint,>em))::after{content:'';display:block;height:22px}

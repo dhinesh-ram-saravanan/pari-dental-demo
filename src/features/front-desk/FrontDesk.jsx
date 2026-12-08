@@ -10,8 +10,9 @@ import Notices from '../../shared/ui/Notices.jsx';
 import { bal } from '../billing/balance.js';
 import { cancelBooking } from '../calendar/booking.js';
 import { ReceiptPrint } from './ReceiptPrint.jsx';
+import { KpiLog } from '../overview/Overview.jsx';
 import { coInit, reopenCheckout } from './checkout.js';
-import { addToQueue, backToWaiting, clearLeftOver, removeFromQueue, sendIn, todayRows } from './queue.js';
+import { addToQueue, backToWaiting, clearLeftOver, removeFromQueue, sendIn, setComplaint, todayRows } from './queue.js';
 
 const ST = { notyet: ['s-bk', 'Booked'], waiting: ['s-wt', 'Waiting'], in: ['s-dr', 'With doctor'], checkout: ['s-py', 'To pay'], done: ['s-ok', 'Done'] };
 export const cancelAppt = (id) => { if (window.confirm('Cancel this appointment? The patient goes back on the call list if a visit is still due.')) run((d) => cancelBooking(d, id)); };
@@ -20,6 +21,7 @@ export default function FrontDesk() {
   const db = useDb(), ui = useUi();
   const [search, setSearch] = useState('');
   const [showDone, setShowDone] = useState(false);
+  const [dues, setDues] = useState(false);
   const rows = todayRows(db), cur = rows.find((r) => r.st === 'in'), nxt = rows.filter((r) => r.st === 'waiting').sort((a, b) => a.token - b.token)[0];
   const order = { checkout: 0, in: 1, waiting: 2, notyet: 3, done: 4 };
   const active = rows.filter((r) => r.st !== 'done').sort((a, b) => order[a.st] - order[b.st] || (a.st === 'waiting' ? a.token - b.token : a.time.localeCompare(b.time)));
@@ -31,7 +33,7 @@ export default function FrontDesk() {
   const s = search.trim().toLowerCase();
   const all = findPatients(db, search), found = all.slice(0, 6);
   const onNotice = (a) => ({ review: () => go('/register/' + a.arg), checkout: () => openCo(a.arg), go: () => go(a.arg),
-    dues: () => { setUi({ treg: { pay: 'owes', from: addDays(today(), -365), to: today() } }); go('/patients/treatment'); },
+    dues: () => setDues(true),
     tomorrow: () => { setUi({ calDay: addDays(today(), 1) }); go('/calendar'); }, clearLeft: () => run((d) => clearLeftOver(d)) }[a.do]());
 
   const row = (r) => {
@@ -56,7 +58,9 @@ export default function FrontDesk() {
     return (
       <li className="fd" key={r.k + r.id} data-status={r.st}>
         <span className="tm">{r.time}{r.k === 'q' && <small>#{r.token}</small>}</span>
-        <span className="who2"><PatientName p={p} /> <span className="rs">{r.reason}</span>{!p.verified && <span className="al" style={{ color: 'var(--warn)' }}>New form</span>}{r.st !== 'done' && r.st !== 'checkout' && bal(db, p.id) > 0 && <span className="al">Owes {inr(bal(db, p.id))} from earlier</span>}{al.length > 0 && <span className="al">{al.join(', ')}</span>}</span>
+        <span className="who2"><PatientName p={p} /> <span className="rs">{r.reason}</span>{!p.verified && <span className="al" style={{ color: 'var(--warn)' }}>New form</span>}{r.st !== 'done' && r.st !== 'checkout' && bal(db, p.id) > 0 && <span className="al">Owes {inr(bal(db, p.id))} from earlier</span>}{al.length > 0 && <span className="al">{al.join(', ')}</span>}
+          {r.st === 'waiting' && <input key={r.complaint || ''} defaultValue={r.complaint || ''} placeholder="Today’s complaint (optional)" aria-label={`Today’s complaint for ${p.name}`} style={{ display: 'block', width: '100%', marginTop: 4 }}
+            onBlur={(e) => run((d) => setComplaint(d, r.id, e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />}</span>
         <span className={'st ' + (late ? 's-lt' : c)}>{late ? 'Late' : l}</span>
         <span className="acts">{act}<Menu items={items} label={`More actions for ${p.name}`} /></span>
       </li>
@@ -65,6 +69,7 @@ export default function FrontDesk() {
 
   return (
     <div className="calm fdesk">
+      {dues && <KpiLog k="dues" onClose={() => setDues(false)} />}
       <div className="ch">
         <div><h1>Front desk</h1><p className="lede">{longDay()}</p></div>
         <div className="row-actions">

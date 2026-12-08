@@ -335,5 +335,7 @@ describe('treatment still to do', () => {
     ] };
     expect(pendingPlan(db).map((x) => [x.id, x.since])).toEqual([['x1', '2025-12-08'], ['y1', '2026-11-02']]);
     expect(pendingPlan(db, 'p2')).toEqual([]);
+    db.cases[0].items.push({ id: 'r', name: 'Review', teeth: [], done: false }); // a check-up is not work left to do
+    expect(pendingPlan(db, 'p1').map((x) => x.id)).toEqual(['x1', 'y1']);
   });
 });

@@ -109,7 +109,6 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   await expect(toast(page)).toContainText('handed over');
   await setRole(page, 'Reception');
   await page.goto('/#/patients/p1');
-  await page.getByText('Visits and prescriptions').click();
   await expect(page.locator('.tl')).toContainText('Examined, advised.');
 });
 

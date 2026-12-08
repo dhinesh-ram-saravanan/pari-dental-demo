@@ -3,11 +3,11 @@ import { ageOf } from '../../core/age.js';
 import { fmtD, minsAgo, nowT, sortBy, today } from '../../core/format.js';
 import { go, run, setUi, useDb, useUi } from '../../core/store.js';
 import { SheetTable } from '../../shared/PatientBits.jsx';
-import { P, alertsOf, openCases, procOf } from '../../shared/patients.js';
+import { P, alertsOf, findPatients, openCases, procOf } from '../../shared/patients.js';
 import { pendingAppr } from '../billing/payments.js';
-import { curQ, todayRows, tq } from '../front-desk/queue.js';
+import { curQ, sendIn, todayRows, tq } from '../front-desk/queue.js';
 import { Consult } from './Consult.jsx';
-import { newDraft } from './draft.js';
+import { fmtMins, newDraft } from './draft.js';
 import { takeBack } from './visit.js';
 
 function PCard({ db, r, first }) {
@@ -17,6 +17,17 @@ function PCard({ db, r, first }) {
       <div className="top"><span>{r.k === 'q' ? `Token ${r.token} · arrived ${r.time}` : r.time + (late ? ' · late' : '')}</span>{p.cat === 'o' && <span className="badge cat-o">Ortho</span>}</div>
       <div className="nm">{p.name}</div><div className="pr">{r.reason}</div>{first && <div className="sm" style={{ color: 'var(--brass-deep, var(--ink))', fontWeight: 700 }}>Next in line</div>}
     </button>
+  );
+}
+
+// Nobody on today's list matches: search every patient in the clinic.
+function AllPatients({ db, text }) {
+  const found = findPatients(db, text).slice(0, 20);
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <h2 className="grp">Other patients <span>{found.length}</span></h2>
+      {found.length ? <ul className="rows">{found.map((p) => <li key={p.id}><a className="rowbtn" href={'#/patients/' + p.id}><span className="tm">{p.reg}</span><span className="pwho"><b>{p.name}</b><span className="rs">{p.mobile}</span></span><span className="meta">Open</span></a></li>)}</ul> : <p className="empty-line">No patient found with that name, number or Reg. No.</p>}
+    </div>
   );
 }
 
@@ -51,18 +62,22 @@ export default function Doctor() {
   list = sortBy(list, sort, { time: (r) => r.time, name: (r) => P(db, r.pid).name.toLowerCase(), wait: (r) => (r.st === 'waiting' ? -minsAgo(r.time) : 9999) });
   const li = (r) => {
     const p = P(db, r.pid), open = sel === p.id, nx = wait[0]?.id === r.id, wm = minsAgo(r.time), al = alertsOf(p);
-    const meta = r.st === 'waiting' ? `${wm} min` : r.time < nowT() ? 'Late' : '';
+    const meta = r.st === 'waiting' ? fmtMins(wm) : r.time < nowT() ? 'Late' : '';
     return (
       <li key={r.k + r.id} className={(nx ? 'next ' : '') + (open ? 'open' : '')}>
-        <button type="button" className="rowbtn" aria-expanded={open} onClick={() => setSel(open ? null : p.id)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button type="button" className="rowbtn" style={{ flex: 1, minWidth: 0 }} aria-expanded={open} onClick={() => setSel(open ? null : p.id)}>
           <span className="tm">{r.time}</span>
           <span className="pwho"><b>{p.name}</b><span className="rs">{r.reason}{p.cat === 'o' ? ', ortho' : ''}</span>{al.length > 0 && <span className="al">{al.join(', ')}</span>}</span>
           <span className={'meta' + ((r.st === 'waiting' && wm > 30) || meta === 'Late' ? ' warn' : '')}>{nx && <b>Next</b>}{meta}</span>
         </button>
+        {/* the doctor working alone calls the next patient in without reception */}
+        {r.st === 'waiting' && r.k === 'q' && <button type="button" className={'btn sm' + (nx ? ' primary' : '')} aria-label={`Call in ${p.name}`} onClick={() => run((dd) => sendIn(dd, r.id))}>Call in</button>}
+        </div>
         {open && (
           <div className="rowsheet">
             <div className="kv">{[['Age / Sex', `${ageOf(p) ?? '–'} / ${p.sex || '–'}`], ['Reg. No.', p.reg], ['Mobile', p.mobile], ['Profession', p.prof], ['Referred by', p.ref], ['Form', p.sig ? 'Signed' : 'Not signed']].map(([l, v]) => <div key={l}><span>{l}</span>{v || '–'}</div>)}</div>
-            <div className="cmpl"><span>Complaint</span>{p.complaint || '–'}</div>
+            <div className="cmpl"><span>Complaint</span>{r.complaint || p.complaint || '–'}</div>
             {db.visits.some((v) => v.pid === p.id) ? <SheetTable db={db} pid={p.id} /> : <p className="sm muted" style={{ margin: 0 }}>First visit. No treatment yet.</p>}
             {openCases(db, p.id)[0] && <p className="sm" style={{ margin: '12px 0 0' }}>Open plan: <b>{openCases(db, p.id)[0].title}</b>, next {procOf(db, p.id)}</p>}
             <p className="sm" style={{ margin: '10px 0 0' }}><a href={'#/patients/' + p.id}>Open full record</a></p>
@@ -89,6 +104,7 @@ export default function Doctor() {
       {tq(db).filter((x) => x.status === 'checkout').map((x) => (
         <p key={x.id} className="sm muted" style={{ margin: '0 0 6px' }}>Handed over to reception: <b style={{ color: 'var(--ink)' }}>{P(db, x.pid).name}</b>. <button type="button" className="linkbtn" onClick={() => { const r = run((dd) => takeBack(dd, x.id)); if (r.ok) setUi({ doc: r.draft }); }}>Take back to correct</button></p>
       ))}
+      {s && !list.length && <AllPatients db={db} text={q} />}
       {group('Waiting', 'waiting', 'No one is waiting.')}{group('Still to come', 'notyet', 'No more appointments today.')}
     </div>
   );

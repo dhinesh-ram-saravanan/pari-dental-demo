@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { PAY_MODES } from '../../core/constants.js';
 import { inr } from '../../core/format.js';
 import { go, run, setUi, useDb, useUi } from '../../core/store.js';
-import { FormCard, Head, SheetTable, VisitsList } from '../../shared/PatientBits.jsx';
+import { NotDoneBox, PlanList, Story } from '../../shared/CaseSheet.jsx';
+import { caseStory } from '../../shared/caseSheet.js';
+import { FormCard, Head, SheetTable } from '../../shared/PatientBits.jsx';
 import { dueMsg, linkTarget, waLink } from '../../shared/contact.js';
 import { P } from '../../shared/patients.js';
 import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { bal } from '../billing/balance.js';
 import { deletePayment, payDue } from '../billing/payments.js';
-import { addToQueue } from '../front-desk/queue.js';
+import { addToQueue, curQ } from '../front-desk/queue.js';
 import { printCase } from './RecordPrint.jsx';
 
 export default function PatientRecord({ id }) {
@@ -16,10 +18,12 @@ export default function PatientRecord({ id }) {
   const [amt, setAmt] = useState(null), [mode, setMode] = useState(db.clinic.lastMode || 'Cash');
   if (!p) return <Head title="Patient not found" />;
   const b = bal(db, p.id), amount = amt ?? String(b); // the balance is filled in; change it for a part payment
+  const story = caseStory(db, p.id), chair = !rec && curQ(db), inChair = chair && P(db, chair.pid);
   return (
     <>
-      <Head title={`${p.title} ${p.name}`} sub={p.cat === 'o' ? 'Orthodontics' : 'General'}>
-        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Case sheet</button>
+      <Head title={`${p.title} ${p.name}`} sub={`Case sheet · Reg. No. ${p.reg} · ${p.cat === 'o' ? 'Orthodontics' : 'General'}`}>
+        {inChair && <button type="button" className="btn primary" onClick={() => go('/doctor')}>Back to {inChair.id === p.id ? 'patient' : inChair.name} in chair</button>}
+        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Print case sheet</button>
         {!rec && <button type="button" className="btn primary" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button>}
         {rec && <>
           <button type="button" className="btn ghost" onClick={() => go('/register/' + p.id)}>Edit form</button>
@@ -28,9 +32,13 @@ export default function PatientRecord({ id }) {
         </>}
       </Head>
       <FormCard p={p} />
-      <div className="sec">Date · Treatment record · Payment · Balance</div>
+      <NotDoneBox pending={story.pending} />
+      <div className="sec">Visits</div>
+      <div className="panel"><Story entries={story.entries} /></div>
+      <div className="sec">Treatment plan</div>
+      <div className="panel"><PlanList plans={story.plans} labs={story.labs} /></div>
+      <div className="sec">Balance</div>
       <div className="panel">
-        <SheetTable db={db} pid={p.id} onRemovePayment={rec ? (r) => { if (window.confirm(`Remove this payment of ${inr(r.paid)}? Use this only for a wrong entry.`)) run((d) => deletePayment(d, r.id)); } : undefined} />
         <div className="due tot"><span>Balance</span><span data-testid="balance" style={b > 0 ? { color: 'var(--bad)' } : undefined}>{inr(b)}</span></div>
         {rec && b > 0 && (
           <div className="row-actions" style={{ marginTop: 8 }}>
@@ -40,12 +48,12 @@ export default function PatientRecord({ id }) {
             {p.mobile && <a className="btn sm wa" href={waLink(p, dueMsg(db, p))} {...linkTarget(waLink(p, ''))}>Remind</a>}
           </div>
         )}
+        {rec && <details className="more"><summary>Payment list (to remove a wrong entry)</summary>
+          <SheetTable db={db} pid={p.id} onRemovePayment={(r) => { if (window.confirm(`Remove this payment of ${inr(r.paid)}? Use this only for a wrong entry.`)) run((d) => deletePayment(d, r.id)); }} />
+        </details>}
       </div>
-      <details className="more"><summary>Tooth chart and treatment plans</summary>
-        <ToothChart chart={db.charts[p.id]} k={0.7} />
-        {db.cases.filter((c) => c.pid === p.id).map((c) => <div className="row-item" key={c.id}><span><b>{c.title}</b> <span className="sm muted">{c.items.filter((x) => x.done).length} of {c.items.length} done</span></span><span className={'pill ' + (c.status === 'open' ? 'wait' : 'done')}>{c.status === 'open' ? 'Ongoing' : 'Completed'}</span></div>)}
-      </details>
-      <details className="more"><summary>Visits and prescriptions</summary><VisitsList db={db} pid={p.id} /></details>
+      <div className="sec">Tooth chart</div>
+      <ToothChart chart={db.charts[p.id]} k={0.7} />
     </>
   );
 }

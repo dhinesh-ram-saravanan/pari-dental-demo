@@ -24,11 +24,31 @@ export const fittingBooked = (db, o) => db.appointments.find((a) => a.status ===
 // Arrived, and reception still has to ring: either to say it has come (they may want an earlier slot)
 // or because no fitting is booked. Not while the patient is already in today's queue.
 export const labToCall = (db) => db.labOrders.filter((o) => o.status === 'arrived' && (!o.calledOn || !fittingBooked(db, o)) && !db.queue.some((q) => q.pid === o.pid && q.date === today() && q.status !== 'done'));
+// Back at the clinic, a fixing date has passed without the patient coming (still booked, or marked missed),
+// and nothing new is booked yet → that appointment (the latest one), else undefined.
+export const missedFixing = (db, o) => (o.status !== 'arrived' || fittingBooked(db, o) ? undefined
+  : db.appointments.filter((a) => (a.status === 'booked' || a.status === 'missed') && a.date < today() && isFittingFor(a, o)).sort((a, b) => b.date.localeCompare(a.date))[0]);
+const dm = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
+// whole days from d to today
+export const daysSince = (d) => Math.round((new Date(today() + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5);
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+// One plain line for the patient's record, e.g. "Measured 07/12 · at Precision Dental Lab · due back 14/12"
+export function labStatusLine(db, o) {
+  const m = `Measured ${dm(o.measuredOn)}`;
+  if (o.status === 'new') return `${m} · lab not told yet`;
+  if (o.status === 'called') return `${m} · lab told, waiting for pickup`;
+  if (o.status === 'picked') return [m, o.lab ? `at ${o.lab}` : 'with the lab', o.expected && `due back ${dm(o.expected)}${o.expected < today() ? ', overdue' : ''}`].filter(Boolean).join(' · ');
+  if (o.status === 'arrived') {
+    const x = missedFixing(db, o), a = fittingBooked(db, o), n = daysSince(o.arrivedOn);
+    return `Back ${dm(o.arrivedOn)}${n > 0 ? ` (${days(n)} ago)` : ''} · ${x ? `missed fixing on ${dm(x.date)}` : a ? `fixing booked ${dm(a.date)}` : o.calledOn ? 'patient told, fixing not booked' : 'patient not told yet'}`;
+  }
+  return o.status === 'fitted' ? `Fixed ${dm(o.fittedOn)}` : 'Cancelled';
+}
 // The trail shown on each item: [label, date or '', done]
 export function labTrail(db, o) {
-  const a = fittingBooked(db, o), back = o.status === 'arrived' || o.status === 'fitted';
+  const a = fittingBooked(db, o), x = missedFixing(db, o), back = o.status === 'arrived' || o.status === 'fitted';
   return [['Measured', o.measuredOn, true], ['Lab told', o.calledLabOn, o.status !== 'new'], ['Picked up', o.pickedOn, !['new', 'called'].includes(o.status)],
-    [back ? 'Back' : 'Due back', back ? o.arrivedOn : o.expected, back], ['Patient told', o.calledOn, !!o.calledOn], [a && o.status !== 'fitted' ? 'Fixing booked' : 'Fixed', o.status === 'fitted' ? o.fittedOn : a?.date || '', o.status === 'fitted']];
+    [back ? 'Back' : 'Due back', back ? o.arrivedOn : o.expected, back], ['Patient told', o.calledOn, !!o.calledOn], x ? ['Missed fixing', x.date, false] : [a && o.status !== 'fitted' ? 'Fixing booked' : 'Fixed', o.status === 'fitted' ? o.fittedOn : a?.date || '', o.status === 'fitted']];
 }
 export const labText = (o) => o.name + (o.teeth?.length ? ' ' + o.teeth.join(',') : '');
 // for messages and the log: "PFM crown 46 for Ashok Rajan"

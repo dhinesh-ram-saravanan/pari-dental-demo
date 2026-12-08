@@ -12,8 +12,8 @@ test('every patient name in reception’s lists opens the patient card, which cl
     await today.getByRole('button', { name: `Show ${name}’s card` }).click();
     const c = card(page, name);
     await expect(c).toContainText('Patient form · Reg.');
-    await expect(c).toContainText('Date · Treatment record · Payment · Balance');
-    await expect(c.getByRole('button', { name: 'Open full record' })).toBeVisible();
+    await expect(c).toContainText('Last visits');
+    await expect(c.getByRole('button', { name: 'Open full case sheet' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(c).toHaveCount(0);
   }
@@ -32,7 +32,7 @@ test('every patient name in reception’s lists opens the patient card, which cl
   await expect(page.getByRole('dialog', { name: 'Book appointment' }).getByRole('combobox', { name: 'Patient' })).toHaveValue('p2');
   await page.keyboard.press('Escape');
   await today.getByRole('button', { name: 'Show Arjun Selvam’s card' }).click();
-  await card(page, 'Arjun Selvam').getByRole('button', { name: 'Open full record' }).click();
+  await card(page, 'Arjun Selvam').getByRole('button', { name: 'Open full case sheet' }).click();
   await expect(page).toHaveURL(/#\/patients\/p2$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

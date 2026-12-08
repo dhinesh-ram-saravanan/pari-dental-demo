@@ -30,7 +30,7 @@ export function FormCard({ p }) {
         {al.length ? <>Under treatment for / alerts: {al.map((a, i) => <span key={a}>{i > 0 && ', '}<b>{a}</b></span>)}</> : 'No medical conditions ticked. No allergies.'}
         {p.forOther && ` · Filled by ${p.forOther.name} (${p.forOther.rel})`} · {p.sig ? 'Declaration signed' : 'Not signed'}
       </div>
-      <div className="complaint"><span className="sm muted">Main complaint</span><br />{p.complaint || '–'}</div>
+      <div className="complaint"><span className="sm muted">Complaint on the form</span><br />{p.complaint || '–'}</div>
     </div>
   );
 }
