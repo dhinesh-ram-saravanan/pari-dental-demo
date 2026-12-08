@@ -25,11 +25,11 @@ export default function PatientRecord({ id }) {
         {inChair && <button type="button" className="btn primary" onClick={() => go('/doctor')}>Back to {inChair.id === p.id ? 'patient' : inChair.name} in chair</button>}
         <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Print case sheet</button>
         {!rec && <button type="button" className="btn primary" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button>}
-        {rec && <>
+        <>
           <button type="button" className="btn ghost" onClick={() => go('/register/' + p.id)}>Edit form</button>
           <button type="button" className="btn ghost" onClick={() => setUi({ book: { pid: p.id } })}>Book</button>
           <button type="button" className="btn primary" onClick={() => { if (run((d) => addToQueue(d, p.id, 'Walk-in')).ok) go('/front-desk'); }}>Add to today</button>
-        </>}
+        </>
       </Head>
       <FormCard p={p} />
       <NotDoneBox pending={story.pending} />
@@ -40,7 +40,7 @@ export default function PatientRecord({ id }) {
       <div className="sec">Balance</div>
       <div className="panel">
         <div className="due tot"><span>Balance</span><span data-testid="balance" style={b > 0 ? { color: 'var(--bad)' } : undefined}>{inr(b)}</span></div>
-        {rec && b > 0 && (
+        {b > 0 && (
           <div className="row-actions" style={{ marginTop: 8 }}>
             <input type="number" min="1" placeholder="₹ amount" aria-label="Amount to collect" style={{ width: 120 }} step="1" inputMode="numeric" value={amount} onChange={(e) => setAmt(e.target.value)} />
             <select aria-label="Payment mode" style={{ width: 'auto' }} value={mode} onChange={(e) => setMode(e.target.value)}>{PAY_MODES.map((m) => <option key={m}>{m}</option>)}</select>
@@ -48,9 +48,9 @@ export default function PatientRecord({ id }) {
             {p.mobile && <a className="btn sm wa" href={waLink(p, dueMsg(db, p))} {...linkTarget(waLink(p, ''))}>Remind</a>}
           </div>
         )}
-        {rec && <details className="more"><summary>Payment list (to remove a wrong entry)</summary>
+        <details className="more"><summary>Payment list (to remove a wrong entry)</summary>
           <SheetTable db={db} pid={p.id} onRemovePayment={(r) => { if (window.confirm(`Remove this payment of ${inr(r.paid)}? Use this only for a wrong entry.`)) run((d) => deletePayment(d, r.id)); }} />
-        </details>}
+        </details>
       </div>
       <div className="sec">Tooth chart</div>
       <ToothChart chart={db.charts[p.id]} k={0.7} />

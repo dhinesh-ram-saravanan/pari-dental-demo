@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { MARKS, NEXTS, RX } from '../../core/constants.js';
 import { fmtD, inr, sum, today } from '../../core/format.js';
 import { go, run, setUi, toast, update } from '../../core/store.js';
 import { FormCard, Head, VisitsList } from '../../shared/PatientBits.jsx';
 import { P, SV, itemText, openCases, pendingPlan, procOf } from '../../shared/patients.js';
+import Modal from '../../shared/ui/Modal.jsx';
 import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { Segmented } from '../../shared/ui/controls.jsx';
 import { labFor, labText } from '../lab/lab.js';
@@ -72,12 +74,13 @@ export function Consult({ db, cur, d }) {
     const r = recFromItem(db, it, p.id), other = it.caseId && it.caseId !== d.caseId, recs = other ? d.recs.map((x) => ({ ...x, planItemId: null })) : d.recs, e = recs.findIndex((x) => !x.name);
     set({ recs: e >= 0 ? recs.map((x, j) => (j === e ? r : x)) : [...recs, r], ...(other ? { caseId: it.caseId, close: null } : {}) });
   };
-  const drop = (x) => { const why = window.prompt(`Why is ${itemText(x)} no longer needed? For example: RCT instead`, 'Not needed'); if (why !== null) run((dd) => dropItem(dd, x.caseId, x.id, why)); };
+  const [dropping, setDropping] = useState(null); // { x, why }: the planned item being dropped and the reason typed so far
+  const drop = (x) => setDropping({ x, why: 'Not needed' });
   const complaint = cur.complaint ? ["Today's complaint", cur.complaint] : p.complaint ? [p.created ? `Complaint noted ${fmtD(p.created)}` : 'Complaint', p.complaint] : null;
   const save = () => { if (rxOkay() && run((x) => handOver(x, { ...d, nextReason, notes, close: closeIt })).ok) setUi({ doc: null }); };
   return (
     <>
-      <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · sent in by reception</div>
+      <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · {cur.byDoctor ? 'called in by you' : 'sent in by reception'}</div>
       <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Case sheet</button>
         {/* the doctor usually hands these over himself, before the patient goes back to reception */}
         <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? rxOkay() && setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
@@ -143,6 +146,16 @@ export function Consult({ db, cur, d }) {
           <span>{filled.length ? (tot ? inr(tot) : '') + (noPrice ? `${tot ? ' + ' : ''}${noPrice} price${noPrice > 1 ? 's' : ''} for reception` : '') : ''}{later ? ` · ${later} planned for later` : ''}{d.nextIn ? ' · next in ' + NEXTS.find((n) => n[0] === d.nextIn)[1] : ''}</span></div>
         <button type="button" className="btn primary lg" onClick={save}>Hand over to reception</button>
       </div>
+      {dropping && (
+        <Modal title={`Drop ${itemText(dropping.x)}?`} onClose={() => setDropping(null)} maxWidth={460}>
+          <label>Why is it no longer needed?<input data-autofocus value={dropping.why} placeholder="For example: RCT instead" onChange={(e) => setDropping({ ...dropping, why: e.target.value })} /></label>
+          <p className="sm muted">It stays on the case sheet, crossed out, with this reason.</p>
+          <div className="row-actions" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
+            <button type="button" className="btn ghost" onClick={() => setDropping(null)}>Cancel</button>
+            <button type="button" className="btn primary" onClick={() => { run((dd) => dropItem(dd, dropping.x.caseId, dropping.x.id, dropping.why.trim() || 'Not needed')); setDropping(null); }}>Drop it</button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

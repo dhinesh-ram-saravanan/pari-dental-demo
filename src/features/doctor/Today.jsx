@@ -72,7 +72,7 @@ export default function Doctor() {
           <span className={'meta' + ((r.st === 'waiting' && wm > 30) || meta === 'Late' ? ' warn' : '')}>{nx && <b>Next</b>}{meta}</span>
         </button>
         {/* the doctor working alone calls the next patient in without reception */}
-        {r.st === 'waiting' && r.k === 'q' && <button type="button" className={'btn sm' + (nx ? ' primary' : '')} aria-label={`Call in ${p.name}`} onClick={() => run((dd) => sendIn(dd, r.id))}>Call in</button>}
+        {r.st === 'waiting' && r.k === 'q' && <button type="button" className={'btn sm' + (nx ? ' primary' : '')} aria-label={`Call in ${p.name}`} onClick={() => run((dd) => { const x = sendIn(dd, r.id); if (x.ok) dd.queue.find((q) => q.id === r.id).byDoctor = true; return x; })}>Call in</button>}
         </div>
         {open && (
           <div className="rowsheet">
