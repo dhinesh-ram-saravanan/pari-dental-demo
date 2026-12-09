@@ -37,8 +37,8 @@ export function registerRange(db, from, to) {
 export const lastVisit = (db, pid) => db.visits.reduce((m, v) => (v.pid === pid && v.date > m ? v.date : m), '');
 // "Owes money": one line per patient (their latest visit in the range), with what they owe now.
 export const owingPatients = (rows) => [...new Map([...rows].sort((a, b) => a.date.localeCompare(b.date)).filter((r) => r.owes > 0).map((r) => [r.pid, { ...r, bal: r.owes }])).values()];
-// "Treatment still to do": every item advised and not done yet, with the patient and their last visit.
-export const pendingRows = (db) => pendingPlan(db).map((x) => ({ ...x, key: x.caseId + x.id, p: P(db, x.pid), last: lastVisit(db, x.pid) }));
+// "Treatment still to do": every item advised and not done yet (work at the lab is left out), with the patient and their last visit.
+export const pendingRows = (db) => pendingPlan(db).filter((x) => !x.atLab).map((x) => ({ ...x, key: x.caseId + x.id, p: P(db, x.pid), last: lastVisit(db, x.pid) }));
 
 // A remark typed into the register, saved on the visit (v:id) or the queue entry (q:id).
 export function setRemark(db, ref, text) {

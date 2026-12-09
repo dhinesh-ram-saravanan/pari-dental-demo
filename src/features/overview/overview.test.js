@@ -7,7 +7,7 @@ import { hm, kpiNumbers, kpis } from './kpi.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
-beforeEach(() => { db = seed(); });
+beforeEach(() => { db = seed(16 * 60); }); // a 4 pm clinic: late at night the sample day squeezes its gaps, which changes chair times
 const t = today();
 
 describe('KPIs', () => {

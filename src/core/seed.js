@@ -3,7 +3,8 @@ import { DOCTOR, RX } from './constants.js';
 import { addDays, sum, today } from './format.js';
 // Deterministic sample clinic, relative to today. Ported from the approved prototype.
 
-export function seed() {
+// `now` is minutes since midnight: today's queue and bookings are placed around it, so a demo at any hour looks live.
+export function seed(now = new Date().getHours() * 60 + new Date().getMinutes()) {
   const t = today(), d = (n) => addDays(t, n);
   let k = 0; const uid = () => (++k).toString(36);
   const rnd = (() => { let s = 20261125; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -85,33 +86,34 @@ export function seed() {
   // follow-up states
   visits.filter((v) => v.fu === 'pending' && v.nextVisit > t).forEach((v, j) => { if (j % 2 === 0) { v.fu = 'booked'; A(v.pid, v.nextVisit, ['10:30', '11:00', '16:30', '18:00', '19:00'][j % 5], v.nextReason); } });
   visits.filter((v) => v.fu === 'pending' && v.nextVisit < t).forEach((v, j) => { if (j % 3 === 1) { v.fu = 'contacted'; const c = addDays(v.nextVisit, 1); v.calledOn = c < t ? c : t; } });
-  // today
+  // today: chair visits take 22 min; offsets in minutes before (past) or after (later) now, squeezed so nothing falls before midnight or after 23:55
+  const sp = Math.min(1, now / 140), late = Math.max(21 * 60 + 30, now + 60), sf = Math.min(1, Math.max(0, Math.min(late, 23 * 60 + 55) - now) / 240);
+  const at = (m) => Math.round(now - m * sp), ago = (m) => hm(at(m)), done22 = (m) => hm(Math.min(now, at(m) + 22)), soon = (m) => hm(Math.min(23 * 60 + 55, Math.ceil((now + m * sf) / 5) * 5));
   const q = [];
   const Q = (pid, time, source, status, extra = {}) => { const x = { id: 'q' + uid(), date: t, token: q.length + 1, pid, time, source, status, ...extra }; q.push(x); return x; };
   // 1 done: seen + paid
   const cDone = C('p16', 'g', 'Extraction – 48', [['Extraction', ['48']]], 1, t); V(cDone, t, [0], 800, 'Cash', d(7), 'Review', null, RX[2]); cDone.status = 'closed';
-  Q('p16', '09:30', 'Walk-in', 'done');
+  Q('p16', ago(135), 'Walk-in', 'done', { inTime: ago(125), outTime: done22(125) });
   // 2 at checkout
   const c17 = C('p17', 'g', 'Composite filling – 26', [['Composite filling', ['26']], ['Composite filling', ['27']]], 2, t);
   const v17 = V(c17, t, [0], 0, '', d(7), 'Composite filling 27', 'pending', '', 'Caries on 26, composite restoration done. 27 next visit.');
   Object.assign(v17, { stage: 'checkout', suggest: '7', nextVisit: null, fu: null });
-  Q('p17', '09:45', 'Walk-in', 'checkout', { visitId: v17.id });
+  Q('p17', ago(110), 'Walk-in', 'checkout', { visitId: v17.id, inTime: ago(98), outTime: done22(98) });
   const c3 = cases.find((c) => c.pid === 'p4'), i3 = c3.items.findIndex((x) => !x.done);
   const v3 = V(c3, t, [i3], 0, '', '', '', null, '', 'Wire changed, elastics advised.');
   Object.assign(v3, { stage: 'checkout', suggest: '30', nextReason: 'Monthly adjustment' });
-  Q('p4', '10:00', 'Appointment', 'checkout', { visitId: v3.id });
-  A('p4', t, '10:00', 'Monthly adjustment', 'visited');
+  Q('p4', ago(80), 'Appointment', 'checkout', { visitId: v3.id, inTime: ago(72), outTime: done22(72) });
+  A('p4', t, ago(85), 'Monthly adjustment', 'visited');
   Object.assign(patients[0], { complaint: 'Sensitivity, upper left', med: ['Blood Pressure'], allergy: 'Penicillin' });
   // in chair
-  Q('p1', '10:10', 'Walk-in', 'in');
+  Q('p1', ago(50), 'Walk-in', 'in', { inTime: ago(10) });
   // waiting
   patients.push({ id: 'pnew', reg: 6001 + NAMES.length, created: t, title: 'Mrs.', name: 'Saranya Devi', sex: 'F', age: 33, dob: '', mobile: '9884561200', address: '7, Lake View Road, Selaiyur, Chennai', emerg: '9840011223 · Husband', email: '', prof: 'Teacher', office: '', ref: 'Friend', phys: '', physPh: '', med: ['Hormonal Problems'], other: '', preg: false, nurse: false, allergy: '', complaint: 'Pain in lower right back tooth', cat: 'g', sig: true, forOther: null, verified: false });
-  Q('pnew', '10:25', 'QR', 'waiting'); Q('p2', '10:40', 'Appointment', 'waiting'); A('p2', t, '10:30', 'Monthly adjustment', 'checked-in');
-  Q('p12', '10:55', 'Walk-in', 'waiting');
-  q.forEach((x) => { if (x.status !== 'waiting') { const m = +x.time.slice(0, 2) * 60 + +x.time.slice(3) + 8; x.inTime = hm(m); if (x.status !== 'in') x.outTime = hm(m + 22); } });
+  Q('pnew', ago(40), 'QR', 'waiting'); Q('p2', ago(25), 'Appointment', 'waiting'); A('p2', t, ago(30), 'Monthly adjustment', 'checked-in');
+  Q('p12', ago(15), 'Walk-in', 'waiting');
   visits.filter((v) => v.date === t).forEach((v) => { const x = q.find((y) => y.pid === v.pid); if (x) { v.inTime = x.inTime; v.outTime = x.outTime; } });
   // still to arrive
-  A('p9', t, '12:00', 'Scaling'); A('p20', t, '17:00', 'RCT sitting 2'); A('p24', t, '18:30', 'Review'); A('p28', d(1), '10:00', 'Crown fixing'); A('p31', d(1), '17:30', 'Extraction');
+  A('p9', t, soon(45), 'Scaling'); A('p20', t, soon(150), 'RCT sitting 2'); A('p24', t, soon(240), 'Review'); A('p28', d(1), '10:00', 'Crown fixing'); A('p31', d(1), '17:30', 'Extraction');
   // Lakshmi's plan for today, in the chair: advised at her last visit, not on the day she is treated
   C('p1', 'g', 'Sensitivity – 25', [['Consultation'], ['Composite filling', ['25']]], 1, visits.filter((v) => v.pid === 'p1' && v.date < t).map((v) => v.date).sort().at(-1) || t);
   const expenses = [], m0 = t.slice(0, 8) + '01', inMonth = (n) => (d(n) < m0 ? m0 : d(n));

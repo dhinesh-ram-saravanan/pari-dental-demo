@@ -75,6 +75,10 @@ describe('inventory', () => {
       expect([qty('Lignocaine'), qty('Composite resin')]).toEqual([lig, comp]);
       expect(db.invLog.at(-1)).toMatchObject({ type: 'in', note: 'Put back: visit taken back' });
       restoreForVisit(db, undefined); // a visit from before this feature
+      const used = deductForVisit(db, [{ name: 'Extraction', teeth: ['48'] }], 'Kala Devi');
+      db.visits.push({ id: 'vk', pid: 'p1', stockUsed: used });
+      restoreForVisit(db, used);
+      expect(db.logs.at(-1)).toMatchObject({ area: 'Inventory', role: 'doctor', text: `Stock put back for ${db.patients[0].name} (visit taken back): 1 × Lignocaine 2% with adrenaline (cartridge)` });
     });
   });
 });

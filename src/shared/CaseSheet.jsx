@@ -1,11 +1,16 @@
 import { fmtD, fmtS, inr } from '../core/format.js';
-import { notDoneText } from './caseSheet.js';
 // Pieces of the case sheet screen, also used by the pop-up card. The print has its own paper layout over the same data.
 
-// The red box at the top: treatment advised and still not done.
+// At the top: treatment advised and still not done in a red box; work in progress or at the lab, calmly below it.
+// `pending` items carry `label` from pendingLabel.
 export function NotDoneBox({ pending }) {
-  if (!pending.length) return null;
-  return <div className="warnline" data-testid="not-done">{pending.map((x) => <div key={x.caseId + x.id}>Not done yet: {notDoneText(x)}</div>)}</div>;
+  const todo = pending.filter((x) => x.label.tone === 'todo'), going = pending.filter((x) => x.label.tone !== 'todo');
+  return (
+    <>
+      {todo.length > 0 && <div className="warnline" data-testid="not-done">{todo.map((x) => <div key={x.caseId + x.id}>{x.label.text}</div>)}</div>}
+      {going.length > 0 && <div className="sm" data-testid="under-way" style={{ margin: '8px 0' }}>{going.map((x) => <div key={x.caseId + x.id}>{x.label.text}</div>)}</div>}
+    </>
+  );
 }
 
 // Every plan and item, with lab status. Dropped items are crossed out with their reason.
@@ -20,8 +25,9 @@ export function PlanList({ plans, labs }) {
             <div key={x.id} className="sm" style={{ marginTop: 4 }}>
               {x.state === 'dropped' ? <><s>{x.text}</s> <span className="muted">dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`}</span></>
                 : x.state === 'done' ? <>{x.text} <span className="muted">done {fmtS(x.on)}</span></>
-                  : <>{x.text} <b style={{ color: 'var(--bad)' }}>not done yet</b> <span className="muted">advised {fmtS(x.on)}</span></>}
-              {x.lab && <div className="muted">Lab: {x.lab}</div>}
+                  : x.label && x.label.tone !== 'todo' ? <>{x.label.text}</>
+                    : <>{x.text} <b style={{ color: 'var(--bad)' }}>not done yet</b> <span className="muted">advised {fmtS(x.on)}</span></>}
+              {x.lab && x.label?.tone !== 'lab' && <div className="muted">Lab: {x.lab}</div>}
             </div>
           ))}
         </div>

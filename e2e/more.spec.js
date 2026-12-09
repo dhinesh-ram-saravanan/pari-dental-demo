@@ -66,8 +66,10 @@ test.describe('Patient form guards', () => {
     await expect(page.getByText('Who is this?')).toBeVisible(); // emergency number needs a relation
     await page.getByLabel('Relation to patient').fill('Wife');
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page.getByTestId('token')).toHaveText('8');
-    await expect(page.getByText('You can close this page now.')).toBeVisible();
+    // on the patient's own phone nothing reaches the clinic by itself: the form goes to the desk on WhatsApp
+    await expect(page.getByText(/One last step/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Send my form on WhatsApp/ }).or(page.getByRole('button', { name: /Send my form on WhatsApp/ }))).toBeVisible();
+    await expect(page.getByTestId('token')).toHaveCount(0);
   });
 });
 

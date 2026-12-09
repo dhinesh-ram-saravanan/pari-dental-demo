@@ -5,7 +5,8 @@ import { seed } from '../../core/seed.js';
 import { payDue } from '../billing/payments.js';
 import { applyImport, exportRows, importCounts, importSheet, parseSheet, xlDate } from './importExcel.js';
 import { REG_HEAD, lastVisit, owingPatients, pendingRows, registerRange, registerRows, registerTable, setRemark, toCsv } from './register.js';
-import { ago, caseStory, storyEntries } from '../../shared/caseSheet.js';
+import { ago, caseStory, pendingLabel, storyEntries } from '../../shared/caseSheet.js';
+import { pendingPlan } from '../../shared/patients.js';
 import { bal } from '../billing/balance.js';
 
 // a fresh copy of the sample clinic for every test
@@ -183,5 +184,46 @@ describe('Patient register filters', () => {
   });
   it('the demo data registers every patient on or before their first visit', () => {
     db.patients.forEach((p) => db.visits.filter((v) => v.pid === p.id).forEach((v) => expect(p.created <= v.date).toBe(true)));
+  });
+});
+
+describe('Pending treatment: to do, in progress, at the lab', () => {
+  const setup = () => {
+    const p = db.patients[4];
+    db.cases = db.cases.filter((c) => c.pid !== p.id); db.labOrders = db.labOrders.filter((o) => o.pid !== p.id);
+    const it = (id, name, teeth, extra = {}) => ({ id, name, svcId: '', teeth, price: 1000, done: false, plannedOn: '2025-12-08', ...extra });
+    db.cases.push({ id: 'cx', pid: p.id, cat: 'g', title: 'RCT – molar – 36', status: 'open', opened: '2025-12-08', items: [
+      it('i1', 'Composite filling', ['25']), it('i2', 'RCT – molar', ['36'], { sittings: 1 }), it('i3', 'PFM crown', ['46'])] });
+    db.visits.push({ id: 'vs', pid: p.id, caseId: 'cx', date: '2026-12-08', services: [{ name: 'RCT – molar', teeth: ['36'], price: 5000, step: 'Sitting 1' }], notes: '', rx: '', total: 5000, stage: 'closed' });
+    db.labOrders.push({ id: 'lx', pid: p.id, svcId: '', name: 'PFM crown', teeth: ['46'], caseId: 'cx', itemId: 'i3', measuredOn: '2026-12-07', status: 'picked', lab: 'Precision Dental Lab', expected: '2026-12-14' });
+    return p;
+  };
+  it('pendingPlan marks sittings started and work at the lab', () => {
+    const by = Object.fromEntries(pendingPlan(db, setup().id).map((x) => [x.id, x]));
+    expect(by.i1).toMatchObject({ inProgress: false, atLab: false });
+    expect(by.i2).toMatchObject({ inProgress: true, sittingOn: '2026-12-08', atLab: false });
+    expect(by.i3).toMatchObject({ atLab: true });
+    expect(by.i3.labOrder.id).toBe('lx');
+  });
+  it('pendingLabel: only "to do" is red; in progress and at the lab read calmly', () => {
+    const by = Object.fromEntries(pendingPlan(db, setup().id).map((x) => [x.id, pendingLabel(db, x)]));
+    expect(by.i1.tone).toBe('todo');
+    expect(by.i1.text).toMatch(/^Not done yet: Composite filling 25 — advised 8 Dec 2025 \(/);
+    expect(by.i2).toEqual({ tone: 'progress', text: 'In progress: RCT – molar 36 — sitting 1 done 8 Dec' });
+    expect(by.i3.tone).toBe('lab');
+    expect(by.i3.text).toMatch(/^At the lab: PFM crown 46 — measured 07\/12 · at Precision Dental Lab · due back 14\/12/);
+  });
+  it('the register\'s "Treatment still to do" leaves out work at the lab, and the case sheet uses the labels', () => {
+    const p = setup(), ids = pendingRows(db).filter((x) => x.pid === p.id).map((x) => x.id);
+    expect(ids).toEqual(['i1', 'i2']);
+    const st = caseStory(db, p.id);
+    expect(st.pending.map((x) => x.label.tone)).toEqual(['todo', 'progress', 'lab']);
+    expect(st.plans[0].items.map((x) => x.label.tone)).toEqual(['todo', 'progress', 'lab']);
+  });
+  it('the plan title is shown once: its line is only the progress', () => {
+    const p = setup(), st = caseStory(db, p.id);
+    expect(st.plans[0]).toMatchObject({ title: 'RCT – molar – 36', line: '0 of 3 done' });
+    const o = db.cases.find((c) => c.ortho);
+    expect(caseStory(db, o.pid).plans.find((c) => c.id === o.id).line).toMatch(/^month \d+$/);
   });
 });

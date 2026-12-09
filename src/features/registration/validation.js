@@ -74,8 +74,9 @@ export function savePatient(db, r, { verified = true } = {}) {
 }
 
 // The patient checks themself in at the tablet or on the QR form. Logs the name only, never other details.
-export function checkInSelf(db, pid, qr, isNew) {
+export function checkInSelf(db, pid, qr, isNew, complaint = '') {
   const r = addToQueue(db, pid, qr ? 'QR' : 'Tablet');
+  if (r.ok && complaint.trim()) db.queue.at(-1).complaint = complaint.trim(); // today's complaint, read by the front desk and the doctor
   if (r.ok) addLog(db, 'Patient form', `${isNew ? 'New patient registered' : 'Self check-in'} from the ${qr ? 'QR form' : 'tablet'}: ${db.patients.find((x) => x.id === pid).name}`, 'patient');
   return r;
 }

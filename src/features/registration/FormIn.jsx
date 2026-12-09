@@ -16,7 +16,7 @@ export default function FormIn({ code }) {
       <Head title="Form from a patient’s phone" sub="Sent to the clinic on WhatsApp. Check it is the right person, then add them to today." />
       <div className="sheetcard">
         <h2>{form.title} {form.name}</h2>
-        <div className="kv">{[['Age / Sex', `${form.age || '–'} / ${form.sex}`], ['Mobile', form.mobile], ['Address', form.address], ['Allergy', form.allergy], ['Conditions', form.med.join(', ')], ['Signed', form.paperSig ? 'On their phone' : form.typedSig ? 'Typed name' : 'No']].map(([l, v]) => <div key={l}><span>{l}</span>{v || '–'}</div>)}</div>
+        <div className="kv">{[['Age / Sex', `${form.age || '–'} / ${form.sex}`], ['Mobile', form.mobile], ['Address', form.address], ['Allergy', form.allergy], ['Conditions', form.med.join(', ')], ['Signed', form.typedSig ? 'Typed name' : form.paperSig ? 'On their phone' : 'No']].map(([l, v]) => <div key={l}><span>{l}</span>{v || '–'}</div>)}</div>
         <div className="complaint"><span className="sm muted">Main complaint</span><br />{form.complaint}</div>
       </div>
       <div className="row-actions" style={{ marginTop: 14 }}><button type="button" className="btn primary lg" onClick={add}>Add {form.name} to today’s queue</button><button type="button" className="btn ghost" onClick={() => go('/front-desk')}>Not now</button></div>

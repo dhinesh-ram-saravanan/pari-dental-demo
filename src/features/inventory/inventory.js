@@ -70,11 +70,16 @@ export function deductForVisit(db, services, who) {
 
 // The visit was taken back: what it used goes back on the shelf, into the batch that expires first.
 export function restoreForVisit(db, used = []) {
+  // called by takeBack while the visit is still in db.visits, so it can be found by its own stockUsed list
+  const v = used.length && db.visits.find((x) => x.stockUsed === used), who = v && db.patients.find((x) => x.id === v.pid)?.name;
+  const put = [];
   used.forEach(({ itemId, qty }) => {
     const it = db.inventory.find((i) => i.id === itemId);
     if (!it?.batches.length) return;
     const t = today(), b = [...it.batches].sort((a, c) => ((a.expiry && a.expiry < t) - (c.expiry && c.expiry < t)) || (a.expiry || '9999').localeCompare(c.expiry || '9999'))[0];
     b.qty += qty;
     db.invLog.push({ id: uid(), date: t, itemId, type: 'in', qty, note: 'Put back: visit taken back' });
+    put.push(`${qty} × ${it.name} (${it.unit})`);
   });
+  if (put.length) addLog(db, 'Inventory', `Stock put back${who ? ' for ' + who : ''} (visit taken back): ${put.join(', ')}`, 'doctor');
 }

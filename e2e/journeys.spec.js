@@ -10,6 +10,7 @@ const bar = (page) => page.getByTestId('doctor-bar');
 test.describe('1 · Patient: QR form on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('empty submit shows errors, a bad mobile is blocked, a valid form gets a token', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('pariDental.desk', '1')); // opened from the clinic's own tab (QR window), so it joins the queue
     await fresh(page, '/#/form');
     await page.getByRole('button', { name: 'Submit' }).click();
     for (const msg of ['Enter the full name', 'Choose one', 'Enter age or date of birth', 'Enter the address', 'Enter the mobile number', 'What brings you in?', 'Please tap “I agree”', 'Please sign, or type your name'])

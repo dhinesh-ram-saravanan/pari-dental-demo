@@ -2,11 +2,14 @@ import { emptyP, validateReg } from './validation.js';
 // Getting a form from the patient's own phone to the desk without a server:
 // the answers travel inside a link the patient sends to the clinic on WhatsApp.
 
+// Set in a tab where the clinic opened the QR window: a form filled there reaches this clinic's queue directly.
+export const DESK = 'pariDental.desk';
+
 const TEXT = ['title', 'name', 'sex', 'age', 'dob', 'dobD', 'dobM', 'dobY', 'address', 'mobile', 'emergNo', 'emergRel', 'email', 'prof', 'office', 'ref', 'phys', 'physPh', 'other', 'allergy', 'complaint', 'oName', 'oRel', 'typedSig'];
 const FLAGS = ['preg', 'nurse', 'forOther'];
 
 export function packForm(r) {
-  const o = { med: r.med, signed: !!r.sig };
+  const o = { med: r.med, signed: !!(r.sig || (r.typedSig || '').trim()) };
   TEXT.forEach((k) => { if (r[k]) o[k] = r[k]; });
   FLAGS.forEach((k) => { if (r[k]) o[k] = 1; });
   return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

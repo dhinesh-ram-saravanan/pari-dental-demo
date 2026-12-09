@@ -2,7 +2,7 @@ import { ageOf } from '../../core/age.js';
 import { DECL, MARKS } from '../../core/constants.js';
 import { fmtS, inr } from '../../core/format.js';
 import { run, setUi } from '../../core/store.js';
-import { caseStory, notDoneText } from '../../shared/caseSheet.js';
+import { caseStory } from '../../shared/caseSheet.js';
 // Print layouts. Rendered into #print (hidden on screen) and sent to the printer.
 
 const Row = ({ a, b, c, d }) => <div className="pr"><div style={{ flex: 1 }}><span>{a}</span> {b}</div>{c && <div style={{ flex: 1 }}><span>{c}</span> {d}</div>}</div>;
@@ -32,7 +32,8 @@ export function RecordPrint({ db, p }) {
             <Row a="Allergic to medicines" b={p.allergy || 'None'} /><Row a="Main complaint" b={p.complaint} />
             <p style={{ fontSize: '.85em', margin: '.6em 0' }}>{DECL}</p>
             <Row a="Patient signature" b={p.sigData ? <img src={p.sigData} alt="Signature" style={{ height: '2.4em', verticalAlign: 'middle' }} /> : p.typedSig ? <i>{p.typedSig} (typed)</i> : p.sig ? '(signed electronically)' : ''} c="Date" d={fmtS(p.created)} />
-            {pending.length > 0 && <div style={{ border: '1.5px solid #c2261a', color: '#c2261a', fontWeight: 700, padding: '.3em .6em', marginTop: '.6em' }}>{pending.map((x) => <div key={x.caseId + x.id}>Not done yet: {notDoneText(x)}</div>)}</div>}
+            {pending.some((x) => x.label.tone === 'todo') && <div style={{ border: '1.5px solid #c2261a', color: '#c2261a', fontWeight: 700, padding: '.3em .6em', marginTop: '.6em' }}>{pending.filter((x) => x.label.tone === 'todo').map((x) => <div key={x.caseId + x.id}>{x.label.text}</div>)}</div>}
+            {pending.filter((x) => x.label.tone !== 'todo').map((x) => <div key={x.caseId + x.id} style={{ marginTop: '.3em' }}>{x.label.text}</div>)}
             <div style={{ borderTop: `1.5px solid ${GREEN}`, marginTop: '.8em', paddingTop: '.5em' }}>
               <b style={{ color: GREEN }}>On examination</b>
               <div className="palm" style={{ fontSize: '1.1em', margin: '.4em 0' }}>{pal([18, 17, 16, 15, 14, 13, 12, 11])} | {pal([21, 22, 23, 24, 25, 26, 27, 28])}<br />{pal([48, 47, 46, 45, 44, 43, 42, 41])} | {pal([31, 32, 33, 34, 35, 36, 37, 38])}</div>
@@ -40,7 +41,7 @@ export function RecordPrint({ db, p }) {
               <b style={{ color: GREEN }}>Treatment plan</b>
               {plans.map((c) => (
                 <p key={c.id} style={{ margin: '.2em 0' }}>{c.title}{c.ortho ? ` · ${c.line}` : ': '}
-                  {c.items.map((x, i) => <span key={x.id}>{i > 0 && '; '}{x.state === 'dropped' ? <><s>{x.text}</s> (dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`})</> : <>{x.text} ({x.state === 'done' ? `done ${fmtS(x.on)}` : `not done, advised ${fmtS(x.on)}`}){x.lab && ` · lab: ${x.lab}`}</>}</span>)}
+                  {c.items.map((x, i) => <span key={x.id}>{i > 0 && '; '}{x.state === 'dropped' ? <><s>{x.text}</s> (dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`})</> : x.label && x.label.tone !== 'todo' ? <>{x.label.text}</> : <>{x.text} ({x.state === 'done' ? `done ${fmtS(x.on)}` : `not done, advised ${fmtS(x.on)}`}){x.lab && ` · lab: ${x.lab}`}</>}</span>)}
                 </p>
               ))}
               {labs.map((o) => <p key={o.id} style={{ margin: '.2em 0' }}>{o.text} (lab): {o.line}</p>)}

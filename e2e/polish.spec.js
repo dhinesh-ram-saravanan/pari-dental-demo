@@ -98,10 +98,10 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
 
   await page.getByText('Prescription', { exact: true }).click();
   await expect(page.locator('.warnline', { hasText: 'Allergic to Penicillin' })).toBeVisible();
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
   await page.getByRole('button', { name: '+ Amoxicillin 500mg' }).click();
-  expect(asked).toContain('allergy noted: Penicillin');
+  const ask = page.getByRole('dialog', { name: 'Allergy' });
+  await expect(ask).toContainText('allergy noted: Penicillin');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByLabel('Prescription')).toHaveValue('');
   await page.getByRole('button', { name: '+ Paracetamol 650mg' }).click();
   await expect(page.getByLabel('Prescription')).toHaveValue(/Paracetamol/);

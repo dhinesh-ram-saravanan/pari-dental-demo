@@ -133,3 +133,19 @@ describe('self check-in log', () => {
     expect(db.logs.at(-1).text).toBe('Self check-in from the QR form: Priya S');
   });
 });
+
+describe('final acceptance fixes', () => {
+  it('a typed-name signature travels as signed (N18)', () => {
+    const code = packForm({ ...valid(), sig: false, sigData: null, typedSig: 'Anbu Selvan' });
+    expect(JSON.parse(atob(code.replace(/-/g, '+').replace(/_/g, '/'))).signed).toBe(true);
+    expect(unpackForm(code, MED).form).toMatchObject({ paperSig: true, typedSig: 'Anbu Selvan' });
+  });
+  it('a returning patient’s optional complaint is saved on today’s queue entry (N13)', () => {
+    const p = savePatient(db, { ...valid(), name: 'Ravi K', mobile: '9822222222' });
+    checkInSelf(db, p.id, false, false, '  Loose filling  ');
+    expect(db.queue.at(-1)).toMatchObject({ pid: p.id, complaint: 'Loose filling' });
+    const q = savePatient(db, { ...valid(), name: 'Mala K', mobile: '9833333333' });
+    checkInSelf(db, q.id, false, false, '');
+    expect(db.queue.at(-1).complaint).toBeUndefined();
+  });
+});

@@ -3,6 +3,7 @@ import { MARKS, NEXTS, RX } from '../../core/constants.js';
 import { fmtD, inr, sum, today } from '../../core/format.js';
 import { go, run, setUi, toast, update } from '../../core/store.js';
 import { FormCard, Head, VisitsList } from '../../shared/PatientBits.jsx';
+import { pendingLabel } from '../../shared/caseSheet.js';
 import { P, SV, itemText, openCases, pendingPlan, procOf } from '../../shared/patients.js';
 import Modal from '../../shared/ui/Modal.jsx';
 import ToothChart from '../../shared/ui/ToothChart.jsx';
@@ -18,6 +19,8 @@ export function Consult({ db, cur, d }) {
   const cs = openCases(db, p.id), c = db.cases.find((x) => x.id === d.caseId), items = c ? c.items : [];
   const used = new Set(d.recs.map((r) => r.planItemId).filter(Boolean)), pending = items.filter((x) => !x.done && !x.dropped && !used.has(x.id));
   const notDone = pendingPlan(db, p.id).filter((x) => !used.has(x.id)); // every open plan, oldest first
+  // only work never started goes in the red box; sittings under way and lab work are shown calmly
+  const todo = notDone.filter((x) => pendingLabel(db, x).tone === 'todo'), underWay = notDone.filter((x) => !todo.includes(x));
   // A plan stays open while anything is still planned or a next visit is asked for.
   const measuring = d.recs.some((r) => r.name && r.when === 'measure'), orders = labFor(db, p.id);
   const closeIt = d.close ?? (pending.length === 0 && !d.nextIn && !d.recs.some((r) => r.name && ['later', 'measure', 'sitting'].includes(r.when)));
@@ -29,13 +32,10 @@ export function Consult({ db, cur, d }) {
   const addRx = (text) => {
     const r = rxAdd(d.rx, text), c = r.added && rxClash(p, r.added);
     if (!r.added) return toast('Already in the prescription');
-    if (c && !window.confirm(`${p.name} has an allergy noted: ${c.allergy}. Add “${c.line}” anyway?`)) {
-      // "Repeat last prescription": the other medicines still go in, only the clashing ones are left out
-      const rest = r.added.split('\n').filter((l) => !c.lines.includes(l)).join('\n');
-      if (rest) set({ rx: rxAdd(d.rx, rest).rx, rxOk: rxAdd(d.rx, rest).rx });
-      return;
-    }
-    set({ rx: r.rx, rxOk: r.rx });
+    if (!c) return set({ rx: r.rx, rxOk: r.rx });
+    setAsk({ msg: `${p.name} has an allergy noted: ${c.allergy}. Add “${c.line}” anyway?`, yes: 'Add anyway', onYes: () => set({ rx: r.rx, rxOk: r.rx }),
+      // Cancel on "Repeat last prescription": the other medicines still go in, only the clashing ones are left out
+      onNo: () => { const rest = r.added.split('\n').filter((l) => !c.lines.includes(l)).join('\n'); if (rest) { const x = rxAdd(d.rx, rest).rx; set({ rx: x, rxOk: x }); } } });
   };
   const filled = d.recs.filter((r) => r.name && r.when !== 'later'), later = d.recs.filter((r) => r.name && r.when === 'later').length, noPrice = filled.filter((r) => r.price === '').length, tot = sum(filled, (r) => +r.price || 0);
   const setRec = (i, patch) => set({ recs: d.recs.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
@@ -69,30 +69,32 @@ export function Consult({ db, cur, d }) {
     set({ recs: k >= 0 ? d.recs.map((r, j) => (j === k ? { ...r, teeth: tt } : r)) : [...d.recs, blankRec(tt)], teeth: [] });
   };
   // Typed medicines are checked too: once, when printing or handing over, and not again for the same text.
-  const rxOkay = () => { const c = rxNeedsCheck(p, d); if (!c) return true; const ok = window.confirm(`${p.name} has an allergy noted: ${c.allergy}. The prescription has “${c.line}”. Continue anyway?`); if (ok) set({ rxOk: d.rx }); return ok; };
+  const rxOkay = (then) => { const c = rxNeedsCheck(p, d); if (!c) return then(); setAsk({ msg: `${p.name} has an allergy noted: ${c.allergy}. The prescription has “${c.line}”. Continue anyway?`, yes: 'Continue', onYes: () => { set({ rxOk: d.rx }); then(); } }); };
   const fromPlan = (it) => {
     const r = recFromItem(db, it, p.id), other = it.caseId && it.caseId !== d.caseId, recs = other ? d.recs.map((x) => ({ ...x, planItemId: null })) : d.recs, e = recs.findIndex((x) => !x.name);
     set({ recs: e >= 0 ? recs.map((x, j) => (j === e ? r : x)) : [...recs, r], ...(other ? { caseId: it.caseId, close: null } : {}) });
   };
   const [dropping, setDropping] = useState(null); // { x, why }: the planned item being dropped and the reason typed so far
-  const drop = (x) => setDropping({ x, why: 'Not needed' });
+  const drop = (x) => setDropping({ x, why: '' }); // blank saves as "Not needed"
+  const [ask, setAsk] = useState(null); // allergy question: { msg, yes, onYes, onNo }
   const complaint = cur.complaint ? ["Today's complaint", cur.complaint] : p.complaint ? [p.created ? `Complaint noted ${fmtD(p.created)}` : 'Complaint', p.complaint] : null;
-  const save = () => { if (rxOkay() && run((x) => handOver(x, { ...d, nextReason, notes, close: closeIt })).ok) setUi({ doc: null }); };
+  const save = () => rxOkay(() => { if (run((x) => handOver(x, { ...d, nextReason, notes, close: closeIt })).ok) setUi({ doc: null }); });
   return (
     <>
       <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · {cur.byDoctor ? 'called in by you' : 'sent in by reception'}</div>
       <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}><button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Case sheet</button>
         {/* the doctor usually hands these over himself, before the patient goes back to reception */}
-        <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? rxOkay() && setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> }) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
+        <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? rxOkay(() => setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> })) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
         <button type="button" className="btn ghost" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button></Head>
       <FormCard p={p} />
       {complaint && <p className="sm" style={{ margin: '10px 0' }}><b>{complaint[0]}:</b> {complaint[1]}</p>}
-      {notDone.length > 0 && (
+      {todo.length > 0 && (
         <div className="labnote" data-testid="not-done"><b>Not done yet:</b>
-          {notDone.map((x) => <div key={x.id} style={{ marginTop: 4 }}><button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{itemText(x)}</button> · advised {fmtD(x.since)} ({agoText(x.since, today())}) · <button type="button" className="linkbtn" aria-label={`Drop ${itemText(x)}`} onClick={() => drop(x)}>Drop</button></div>)}
+          {todo.map((x) => <div key={x.id} style={{ marginTop: 4 }}><button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{itemText(x)}</button> · advised {fmtD(x.since)} ({agoText(x.since, today())}) · <button type="button" className="linkbtn" aria-label={`Drop ${itemText(x)}`} onClick={() => drop(x)}>Drop</button></div>)}
           <div className="sm muted" style={{ marginTop: 4 }}>Tap a treatment to add it to today's record.</div>
         </div>
       )}
+      {underWay.map((x) => <p key={x.id} className="sm" data-testid="under-way" style={{ margin: '6px 0' }}><button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{pendingLabel(db, x).text}</button></p>)}
       {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the lab (${fmtD(o.arrivedOn)}). Ready to fit.` : o.status === 'picked' ? `is with the lab${o.lab ? ', ' + o.lab : ''}${o.expected ? ', due back ' + fmtD(o.expected) : ''}.` : `was measured on ${fmtD(o.measuredOn)} and has not been collected by the lab yet.`}</p>)}
       <div className="panel">
         <div className="ph"><h2>Examination</h2>
@@ -100,6 +102,7 @@ export function Consult({ db, cur, d }) {
         </div>
         <Segmented label="Teeth shown" value={d.milk ? 'milk' : 'adult'} options={[['adult', 'Adult teeth'], ['milk', 'Milk teeth']]} onChange={(v) => set({ milk: v === 'milk', teeth: [] })} />
         <ToothChart chart={db.charts[p.id]} selected={d.teeth} k={d.milk ? 0.7 : 0.55} milk={d.milk} onToggle={pressTooth} />
+        <p className="swipe-hint sm muted">Swipe the chart for {d.milk ? '61–65 and 71–75' : '21–28 and 31–38'} →</p>
         {d.teeth.length > 0 && (
           <div className="marks"><span className="sm muted">{d.teeth.join(', ')}:</span>
             {Object.entries(MARKS).map(([k, l]) => <button type="button" className="mk" key={k} onClick={() => mark(k)}><i style={{ background: `var(--t-${k})` }} />{l}</button>)}
@@ -148,11 +151,20 @@ export function Consult({ db, cur, d }) {
       </div>
       {dropping && (
         <Modal title={`Drop ${itemText(dropping.x)}?`} onClose={() => setDropping(null)} maxWidth={460}>
-          <label>Why is it no longer needed?<input data-autofocus value={dropping.why} placeholder="For example: RCT instead" onChange={(e) => setDropping({ ...dropping, why: e.target.value })} /></label>
+          <label>Why is it no longer needed?<input data-autofocus value={dropping.why} placeholder="Not needed (or e.g. RCT instead)" onChange={(e) => setDropping({ ...dropping, why: e.target.value })} /></label>
           <p className="sm muted">It stays on the case sheet, crossed out, with this reason.</p>
           <div className="row-actions" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button type="button" className="btn ghost" onClick={() => setDropping(null)}>Cancel</button>
             <button type="button" className="btn primary" onClick={() => { run((dd) => dropItem(dd, dropping.x.caseId, dropping.x.id, dropping.why.trim() || 'Not needed')); setDropping(null); }}>Drop it</button>
+          </div>
+        </Modal>
+      )}
+      {ask && (
+        <Modal title="Allergy" onClose={() => { setAsk(null); ask.onNo?.(); }} maxWidth={460}>
+          <p className="warnline" style={{ margin: 0 }}>{ask.msg}</p>
+          <div className="row-actions" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
+            <button type="button" className="btn ghost" data-autofocus onClick={() => { setAsk(null); ask.onNo?.(); }}>Cancel</button>
+            <button type="button" className="btn primary" onClick={() => { setAsk(null); ask.onYes(); }}>{ask.yes}</button>
           </div>
         </Modal>
       )}

@@ -48,10 +48,12 @@ export default function App() {
   const kiosk = route === '/form' || route === '/tablet';
   const view = kiosk ? null : page(route);
   useEffect(() => { if (!kiosk && !view) go(HOME[ui.role]); }, [kiosk, view, ui.role]);
-  // Each screen names the tab and takes focus, so keyboard and screen-reader users know the page changed.
+  // The tab is named after the page's heading, kept current as it changes (a hand-over, the next patient on the tablet).
+  useEffect(() => { const h = document.querySelector('#main h1'); document.title = (h ? h.textContent + ' · ' : '') + 'Pari Dental Hospital'; });
+  // A new page closes any pop-up left open and takes focus, so keyboard and screen-reader users know the page changed.
   useEffect(() => {
+    setUi({ qr: false, peek: null, book: null });
     const h = document.querySelector('#main h1');
-    document.title = (h ? h.textContent + ' · ' : '') + 'Pari Dental Hospital';
     if (h && document.activeElement === document.body) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   }, [route]);
   // Print whatever was put in ui.print, then clear it.

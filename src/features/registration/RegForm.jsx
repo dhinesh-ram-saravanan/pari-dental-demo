@@ -44,7 +44,7 @@ export default function RegForm({ initial, kiosk, self, onSave }) {
     setE((e) => ({ ...e, dob: n.dobD && n.dobM && n.dobY ? error || (dob > today() ? 'Date of birth cannot be in the future' : undefined) : undefined, age: undefined }));
   };
   const year = new Date().getFullYear();
-  const dobSel = (part, label, opts) => <select aria-label={label} value={r[part]} onChange={(e) => setDob(part, e.target.value)}><option value="">{label.split(' ')[0]}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+  const dobSel = (part, label, opts) => <select aria-label={label} value={r[part]} style={{ paddingLeft: 10, paddingRight: 8 }} onChange={(e) => setDob(part, e.target.value)}><option value="">{label.split(' ')[0]}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
 
   function submit(e) {
     e.preventDefault();
@@ -74,7 +74,7 @@ export default function RegForm({ initial, kiosk, self, onSave }) {
         </div>
         <div className={'dobrow' + (E.dob ? ' bad' : '')} role="group" aria-label="Date of birth">
           <div className="lbl">Date of birth</div>
-          <div className="dobsel">
+          <div className="dobsel" style={{ gridTemplateColumns: 'minmax(74px,1fr) minmax(0,1.6fr) minmax(82px,1.2fr)' }}>{/* "Day" fits on a phone */}
             {dobSel('dobD', 'Day of birth', [...Array(31)].map((_, i) => [String(i + 1), String(i + 1)]))}
             {dobSel('dobM', 'Month of birth', ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((m, i) => [String(i + 1), m]))}
             {dobSel('dobY', 'Year of birth', [...Array(121)].map((_, i) => [String(year - i), String(year - i)]))}
