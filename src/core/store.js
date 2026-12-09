@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { today } from './format.js';
 import { addLog, areaOf } from './logs.js';
 import { RX_RENAMED } from './constants.js';
-import { seed } from './seed.js';
+import { SAMPLE, seed } from './seed.js';
 
 // The whole app state lives in localStorage under one key, so two tabs
 // (reception on one screen, doctor on another) stay in sync via the `storage` event.
@@ -32,7 +32,8 @@ function load() {
   const s = read();
   // The sample day is built around "today". An untouched copy from an earlier day is re-seeded;
   // once anyone has entered something, the data is kept until "Reset demo data".
-  return s && (s.seededOn === today() || s.touched) ? s : null;
+  // A copy made by an older version of the sample clinic is replaced, even if someone typed in it (demo only).
+  return s && s.sample === SAMPLE && (s.seededOn === today() || s.touched) ? s : null;
 }
 let db = load();
 if (!db) { db = seed(); save(); }

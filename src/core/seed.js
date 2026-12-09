@@ -4,6 +4,9 @@ import { addDays, sum, today } from './format.js';
 // Deterministic sample clinic, relative to today. Ported from the approved prototype.
 
 // `now` is minutes since midnight: today's queue and bookings are placed around it, so a demo at any hour looks live.
+// Raise this when the sample clinic changes: browsers holding an older copy get the new one on their next visit.
+export const SAMPLE = 2;
+
 export function seed(now = new Date().getHours() * 60 + new Date().getMinutes()) {
   const t = today(), d = (n) => addDays(t, n);
   let k = 0; const uid = () => (++k).toString(36);
@@ -159,7 +162,7 @@ export function seed(now = new Date().getHours() * 60 + new Date().getMinutes())
   });
   // a patient is registered on or before their first visit
   patients.forEach((p) => { const first = visits.reduce((m, v) => (v.pid === p.id && v.date < m ? v.date : m), p.created); p.created = first; });
-  const db = { seededOn: t, clinic, labOrders, services, patients, cases, visits, payments, appointments, queue: q, charts, expenses, approvals, inventory, invLog, reports: [],
+  const db = { sample: SAMPLE, seededOn: t, clinic, labOrders, services, patients, cases, visits, payments, appointments, queue: q, charts, expenses, approvals, inventory, invLog, reports: [],
     staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, logs: [], nextReg: 6001 + NAMES.length + 1 };
   // one sample report
   const rp = patients.find((x) => visits.some((v) => v.pid === x.id && v.services.some((s) => /Extraction/.test(s.name))));
