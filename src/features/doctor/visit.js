@@ -24,17 +24,19 @@ export function dropItem(db, caseId, itemId, reason) {
   return { ok: true, msg: `${itemText(it)} dropped for ${P(db, c.pid).name}: ${it.dropped.reason}` };
 }
 
-// Doctor finishes the visit. d = { pid, caseId, recs:[{svcId,name,teeth,price,planItemId,when}], remarks, rx, nextIn, nextReason, close }
+// Doctor finishes the visit. d = { pid, caseId, recs:[{svcId,name,teeth,price,planItemId,when,note}], notes, remarks, rx,
+//   next:{svcId,name,teeth,note} (next sitting suggested), nextIn, nextReason, close }
 // when: 'done' (default) · 'sitting' (done in part today, more sittings to come) · 'later' (planned, not done today)
 //       · 'measure' (lab work: measurement taken) · 'fit' (lab work fitted)
 export function handOver(db, d) {
   const q = curQ(db), recs = d.recs.filter((r) => r.name.trim());
   if (!q) return { ok: false, msg: 'No patient is in the chair' };
   if (!recs.some((r) => r.when !== 'later')) return { ok: false, msg: 'Choose at least one treatment done today' };
-  for (const r of recs) {
+  const next = d.next?.name?.trim() ? { ...d.next, teeth: d.next.teeth || '' } : null;
+  for (const r of [...recs, ...(next ? [next] : [])]) {
     const bad = r.teeth.split(/[ ,]+/).filter(Boolean).find((n) => !/^([1-4][1-8]|[5-8][1-5])$/.test(n)); // adult and milk teeth
     if (bad) return { ok: false, msg: `“${bad}” is not a tooth number. Use 11–48, or 51–85 for milk teeth.` };
-    if (r.price !== '' && !(+r.price >= 0)) return { ok: false, msg: `Check the price for ${r.name}` };
+    if (r.price && !(+r.price >= 0)) return { ok: false, msg: `Check the price for ${r.name}` };
   }
   const p0 = P(db, d.pid);
   let c = db.cases.find((x) => x.id === d.caseId);
@@ -43,26 +45,25 @@ export function handOver(db, d) {
   if (!c) { const f = recs.find((r) => !CHECKUP.test(r.name.trim())) || recs[0]; c = { id: 'c' + uid(), pid: p0.id, cat: SV(db, f.svcId)?.cat || p0.cat, title: f.name.replace(' package', '') + (f.teeth ? ' – ' + f.teeth : ''), status: 'open', opened: today(), sittings: 1, items: [], ortho: SV(db, f.svcId)?.cat === 'o' }; db.cases.push(c); }
   const ch = (db.charts[d.pid] = db.charts[d.pid] || {}), done = [];
   recs.forEach((r) => {
-    let s = r.svcId && r.svcId !== 'other' ? SV(db, r.svcId) : svByName(db, r.name.trim());
-    // a typed "Other" treatment is saved as a service for next time
-    if (!s) { s = { id: 's' + uid(), cat: c.cat || p0.cat, name: r.name.trim(), price: +r.price || 0, marks: '', note: '', active: true, byDoctor: true }; db.services.push(s); }
-    const teeth = r.teeth.split(/[ ,]+/).filter(Boolean), price = r.price === '' ? null : +r.price;
+    // a typed "Other" treatment is not added to the price list: reception sets its amount at checkout
+    const s = (r.svcId && r.svcId !== 'other' ? SV(db, r.svcId) : svByName(db, r.name.trim())) || { id: '', name: r.name.trim(), price: null, marks: '' };
+    const teeth = r.teeth.split(/[ ,]+/).filter(Boolean), price = r.price === '' || r.price == null ? null : +r.price, note = (r.note || '').trim();
     // a planned item picked from the dropdown (not the "Still planned" link) still ticks the plan
     let it = (r.planItemId && c.items.find((x) => x.id === r.planItemId)) || c.items.find((x) => !x.done && !x.dropped && x.name === s.name && (!teeth.length || !x.teeth.length || x.teeth.join() === teeth.join()));
     if (!it) { it = { id: uid(), name: s.name, svcId: s.id, teeth, price: price ?? s.price, done: false, plannedOn: today() }; c.items.push(it); undo.created.push(it.id); }
     Object.assign(it, { name: s.name, svcId: s.id, teeth });
     if (price !== null && r.when !== 'fit' && !it.sittings) it.price = price; // later sittings and the fixing are ₹0 lines; the plan keeps the real price
-    if (r.when === 'later') return; // stays on the plan for another day
+    if (r.when === 'later') { it.plannedNote = note || d.notes || ''; return; } // stays on the plan for another day, with what was found
     if (r.when === 'measure') { // the supplier makes it; fixing is a later visit
-      undo.lab.push(createLabOrder(db, { pid: d.pid, svc: s, teeth, caseId: c.id, itemId: it.id }).id);
-      done.push({ name: s.name, teeth, price, step: 'Measurement taken' });
+      undo.lab.push(createLabOrder(db, { pid: d.pid, svc: s, teeth, caseId: c.id, itemId: it.id, details: r.lab }).id);
+      done.push({ name: s.name, teeth, price, note, step: 'Measurement taken' }); // shown as "Impression taken"; checkout and reports read this word
       return;
     }
     // A treatment charged once can take several visits: each one is recorded as "Sitting n".
     const n = (it.sittings || 0) + 1;
     if (r.when === 'sitting') {
       it.sittings = n; undo.sat.push(it.id);
-      done.push({ name: s.name, teeth, price, step: `Sitting ${n}` });
+      done.push({ name: s.name, teeth, price, note, step: `Sitting ${n}` });
       return;
     }
     if (it.sittings) { it.sittings = n; undo.sat.push(it.id); }
@@ -76,16 +77,24 @@ export function handOver(db, d) {
         // fitted on an earlier day than booked: the fixing slot that was held is freed
         db.appointments.forEach((a) => { if (a.pid === d.pid && a.status === 'booked' && a.date > today() && [labText(o) + " fixing", labText(o) + " fitting"].includes(a.reason)) a.status = 'cancelled'; });
       }
-      done.push({ name: s.name, teeth, price, step: 'Fixed' });
+      done.push({ name: s.name, teeth, price, note, step: 'Fixed' });
       return;
     }
-    done.push({ name: s.name, teeth, price, ...(it.sittings ? { step: `Sitting ${n}, completed` } : {}) });
+    done.push({ name: s.name, teeth, price, note, ...(it.sittings ? { step: `Sitting ${n}, completed` } : {}) });
   });
+  // The next sitting suggested becomes (or updates) a plan item, carrying that day's findings for "you should have come".
+  if (next) {
+    const s = (next.svcId && next.svcId !== 'other' ? SV(db, next.svcId) : svByName(db, next.name.trim())) || { id: '', name: next.name.trim(), price: null };
+    const teeth = next.teeth.split(/[ ,]+/).filter(Boolean), plannedNote = [d.notes, next.note].map((x) => (x || '').trim()).filter(Boolean).join(' · ');
+    let it = c.items.find((x) => !x.done && !x.dropped && x.name === s.name && x.teeth.join() === teeth.join());
+    if (!it) { it = { id: uid(), name: s.name, svcId: s.id, teeth, price: s.price, done: false, plannedOn: today() }; c.items.push(it); undo.created.push(it.id); }
+    it.plannedNote = plannedNote;
+  }
   retitle(c);
   if (d.close == null ? c.items.every((x) => x.done || x.dropped) : d.close) c.status = 'closed';
   db.visits.filter((y) => y.pid === d.pid && y.fu && y.fu !== 'done').forEach((y) => { y.fu = 'done'; });
   q.outTime = nowT();
-  const vis = { id: 'v' + uid(), pid: d.pid, caseId: c.id, date: today(), services: done, complaint: q.complaint || '', notes: d.notes || '', rx: d.rx || '', total: sum(done, (x) => x.price || 0), handled: DOCTOR, nextVisit: null, nextReason: d.nextIn ? d.nextReason : '', suggest: d.nextIn, fu: null, stage: 'checkout', inTime: q.inTime, outTime: q.outTime, remarks: d.remarks || q.remarks || '', undo };
+  const vis = { id: 'v' + uid(), pid: d.pid, caseId: c.id, date: today(), services: done, next, complaint: q.complaint || '', notes: d.notes || '', rx: d.rx || '', total: sum(done, (x) => x.price || 0), handled: DOCTOR, nextVisit: null, nextReason: d.nextIn ? d.nextReason : '', suggest: d.nextIn, fu: null, stage: 'checkout', inTime: q.inTime, outTime: q.outTime, remarks: d.remarks || q.remarks || '', undo };
   vis.stockUsed = deductForVisit(db, done, p0.name);
   db.visits.push(vis);
   q.status = 'checkout'; q.visitId = vis.id;
@@ -112,7 +121,8 @@ export function takeBack(db, qid) {
   const ap = db.appointments.find((x) => x.pid === q.pid && x.date === today() && x.status === 'visited');
   if (ap) ap.status = 'checked-in';
   // the doctor's form is filled in again with what was recorded
-  const draft = { qid, pid: q.pid, teeth: [], caseId: u.newCase ? 'new' : v.caseId, rx: v.rx || '', remarks: v.remarks || '', notes: v.notes || '', notesTouched: true, nextIn: v.suggest || '', nextReason: v.nextReason || '', reasonTouched: !!v.nextReason, close: null,
-    recs: v.services.map((s) => ({ key: uid(), svcId: svByName(db, s.name)?.id || 'other', name: s.name, teeth: (s.teeth || []).join(', '), price: s.price == null ? '' : String(s.price), planItemId: null, when: (s.step === 'Fixed' || s.step === 'Fitted') ? 'fit' : s.step === 'Measurement taken' ? 'measure' : /^Sitting \d+$/.test(s.step || '') ? 'sitting' : 'done' })) };
+  const draft = { qid, pid: q.pid, teeth: [], caseId: u.newCase ? 'new' : v.caseId, rx: v.rx || '', remarks: v.remarks || '', next: v.next || null, nextIn: v.suggest || '', close: null,
+    recs: v.services.map((s) => ({ key: uid(), svcId: svByName(db, s.name)?.id || 'other', name: s.name, teeth: (s.teeth || []).join(', '), price: s.price == null ? '' : String(s.price), planItemId: null, note: s.note || '', noteTouched: true,
+      when: (s.step === 'Fixed' || s.step === 'Fitted') ? 'fit' : ['Measurement taken', 'Impression taken'].includes(s.step) ? 'measure' : /^Sitting \d+$/.test(s.step || '') ? 'sitting' : 'done' })) };
   return { ok: true, draft, msg: `${P(db, q.pid).name} is back in your chair` };
 }

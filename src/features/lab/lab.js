@@ -34,15 +34,16 @@ export const daysSince = (d) => Math.round((new Date(today() + 'T00:00:00') - ne
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 // One plain line for the patient's record, e.g. "Measured 07/12 · at Precision Dental Lab · due back 14/12"
 export function labStatusLine(db, o) {
-  const m = `Measured ${dm(o.measuredOn)}`;
+  const what = [workText(o), o.shade && `shade ${o.shade}`, atLab(o) && o.urgent && 'urgent'].filter(Boolean).join(', ');
+  const m = `Measured ${dm(o.measuredOn)}${what ? ' · ' + what : ''}`, w = what ? ' · ' + what : '';
   if (o.status === 'new') return `${m} · lab not told yet`;
   if (o.status === 'called') return `${m} · lab told, waiting for pickup`;
   if (o.status === 'picked') return [m, o.lab ? `at ${o.lab}` : 'with the lab', o.expected && `due back ${dm(o.expected)}${o.expected < today() ? ', overdue' : ''}`].filter(Boolean).join(' · ');
   if (o.status === 'arrived') {
     const x = missedFixing(db, o), a = fittingBooked(db, o), n = daysSince(o.arrivedOn);
-    return `Back ${dm(o.arrivedOn)}${n > 0 ? ` (${days(n)} ago)` : ''} · ${x ? `missed fixing on ${dm(x.date)}` : a ? `fixing booked ${dm(a.date)}` : o.calledOn ? 'patient told, fixing not booked' : 'patient not told yet'}`;
+    return `Back ${dm(o.arrivedOn)}${n > 0 ? ` (${days(n)} ago)` : ''}${w} · ${x ? `missed fixing on ${dm(x.date)}` : a ? `fixing booked ${dm(a.date)}` : o.calledOn ? 'patient told, fixing not booked' : 'patient not told yet'}`;
   }
-  return o.status === 'fitted' ? `Fixed ${dm(o.fittedOn)}` : 'Cancelled';
+  return o.status === 'fitted' ? `Fixed ${dm(o.fittedOn)}${w}` : 'Cancelled';
 }
 // The trail shown on each item: [label, date or '', done]
 export function labTrail(db, o) {
@@ -54,9 +55,34 @@ export const labText = (o) => o.name + (o.teeth?.length ? ' ' + o.teeth.join(','
 // for messages and the log: "PFM crown 46 for Ashok Rajan"
 const itemFor = (db, o) => `${labText(o)} for ${db.patients.find((p) => p.id === o.pid)?.name || 'a patient'}`;
 
-export function createLabOrder(db, { pid, svc, teeth, caseId, itemId }) {
-  const last = [...db.labOrders].reverse().find((o) => o.svcId === svc.id && o.lab) || [...db.labOrders].reverse().find((o) => o.lab);
-  const o = { id: 'l' + uid(), pid, svcId: svc.id, name: svc.name, teeth, caseId, itemId, measuredOn: today(), status: 'new', calledLabOn: '', pickedOn: '', lab: last?.lab || '', expected: labDue(today()), cost: '', arrivedOn: '', fittedOn: '' };
+// The key details of the lab's paper order form (the clinic still fills the form itself).
+export const WORK_TYPES = ['PFM', 'E-max', 'Zirconia', 'Implant', 'Others'];
+export const SENT_WITH = ['Impression', 'Opposing', 'Bite', 'Photos'];
+export const labNames = (db) => [...new Set(db.labOrders.map((o) => o.lab).filter(Boolean))];
+const toothList = (t) => (Array.isArray(t) ? t : (t || '').split(/[ ,]+/).filter(Boolean));
+// What "Impression taken" starts with: the last lab used, the work type used last for this treatment, 5 lab working days.
+export function impressionDefaults(db, { svc, teeth }) {
+  const prev = [...db.labOrders].reverse(), last = prev.find((o) => o.svcId === svc?.id && o.lab) || prev.find((o) => o.lab);
+  const work = prev.find((o) => o.svcId === svc?.id && o.work)?.work || (/implant/i.test(svc?.name || '') ? 'Implant' : 'PFM');
+  return { lab: last?.lab || '', work, workNote: '', teeth: toothList(teeth).join(', '), shade: '', expected: labDue(today()), urgent: false, sent: ['Impression'], notes: '' };
+}
+// → { field: message }; `from` is the day the impression was taken
+export function labOrderErrors(f, from = today()) {
+  const E = {}, bad = f.teeth != null && toothList(f.teeth).find((n) => !/^([1-4][1-8]|[5-8][1-5])$/.test(n));
+  if (bad) E.teeth = `“${bad}” is not a tooth number`;
+  if (f.work != null && !WORK_TYPES.includes(f.work)) E.work = 'Choose the work type';
+  if (f.expected && f.expected < from) E.expected = 'Cannot be before the impression';
+  return E;
+}
+const DETAILS = ['lab', 'work', 'workNote', 'shade', 'expected', 'urgent', 'sent', 'notes'];
+const clean = (f) => Object.fromEntries(DETAILS.filter((k) => k in f).map((k) => [k, k === 'urgent' ? !!f[k] : k === 'sent' ? [...(f[k] || [])] : (f[k] || '').trim()]));
+// "PFM: Economic", "Others: Cast partial denture"
+export const workText = (o) => [o.work, o.workNote].filter(Boolean).join(': ');
+
+// details: what ImpressionForm saves; any left out take the defaults above
+export function createLabOrder(db, { pid, svc, teeth, caseId, itemId, details = {} }) {
+  const f = { ...impressionDefaults(db, { svc, teeth }), ...details };
+  const o = { id: 'l' + uid(), pid, svcId: svc.id, name: svc.name, teeth: toothList(f.teeth), caseId, itemId, measuredOn: today(), status: 'new', calledLabOn: '', pickedOn: '', ...clean(f), cost: '', arrivedOn: '', fittedOn: '' };
   db.labOrders.push(o);
   return o;
 }
@@ -81,11 +107,13 @@ export function addLabItem(db, f) {
   return { ok: true, id: o.id, msg: `${labText(o)} added for ${db.patients.find((p) => p.id === f.pid).name}` };
 }
 const find = (db, id) => db.labOrders.find((o) => o.id === id);
-// Supplier name, expected date and what the supplier charges (booked once as a Lab expense).
-export function setLabDetails(db, id, { lab, expected, cost }) {
-  const o = find(db, id);
+// Order details (lab, work type, shade, due date, urgent…) and what the supplier charges (booked once as a Lab expense).
+export function setLabDetails(db, id, f) {
+  const o = find(db, id), { cost } = f;
   if (!o) return { ok: false, msg: 'That lab item was changed on another screen' };
-  Object.assign(o, { lab: (lab || '').trim(), expected: expected || '' });
+  const E = labOrderErrors({ ...f, teeth: undefined }, o.measuredOn);
+  if (Object.keys(E).length) return { ok: false, msg: Object.values(E)[0] };
+  Object.assign(o, clean(f));
   if (cost !== '' && cost != null && +cost > 0 && !o.expenseId) {
     o.expenseId = uid(); o.cost = +cost;
     db.expenses.push({ id: o.expenseId, date: today(), category: 'Lab', item: `${labText(o)} · lab work`, amount: +cost, vendor: o.lab });
@@ -98,7 +126,7 @@ export function advanceLab(db, id) {
   const o = find(db, id), t = today();
   if (!o || !atLab(o)) return GONE;
   if (o.status === 'new') { Object.assign(o, { status: 'called', calledLabOn: t }); return { ok: true, msg: `Lab told about ${itemFor(db, o)}. Mark it picked up when they collect it.` }; }
-  if (o.status === 'called') { Object.assign(o, { status: 'picked', pickedOn: t, expected: labDue(t) }); return { ok: true, msg: `${itemFor(db, o)} picked up by the lab. Due back in 5 working days.` }; }
+  if (o.status === 'called') { Object.assign(o, { status: 'picked', pickedOn: t, expected: [o.expected || '', labDue(t)].sort().at(-1) }); /* a later date the doctor set stays */ return { ok: true, msg: `${itemFor(db, o)} picked up by the lab. Due back in 5 working days.` }; }
   return markArrived(db, id);
 }
 // Back at the clinic (from any earlier step, filling in the dates that were skipped).

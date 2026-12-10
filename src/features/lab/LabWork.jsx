@@ -7,21 +7,19 @@ import { P, findPatients } from '../../shared/patients.js';
 import Menu from '../../shared/ui/Menu.jsx';
 import Modal from '../../shared/ui/Modal.jsx';
 import { Field } from '../../shared/ui/controls.jsx';
-import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, daysSince, fittingBooked, labItemErrors, labOverdue, labText, missedFixing, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
+import { OrderFields } from './ImpressionForm.jsx';
+import { LAB_STAGE, addLabItem, advanceLab, atLab, backLab, cancelLab, daysSince, fittingBooked, labItemErrors, labOverdue, labText, missedFixing, workText, labTrail, markArrived, markTold, setLabDetails } from './lab.js';
 
 const dm = (d) => fmtS(d).slice(0, 5);
 
 function Details({ db, o, onClose }) {
   const last = [...db.labOrders].reverse().find((x) => x.id !== o.id && x.svcId === o.svcId && x.cost && (!o.lab || x.lab === o.lab));
-  const [f, setF] = useState({ lab: o.lab, expected: o.expected, cost: o.cost || (o.expenseId ? '' : last?.cost ?? '') }), set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const labs = [...new Set(db.labOrders.map((x) => x.lab).filter(Boolean))];
+  const [f, setF] = useState({ lab: o.lab || '', work: o.work || '', workNote: o.workNote || '', shade: o.shade || '', expected: o.expected || '', urgent: !!o.urgent, sent: o.sent || [], notes: o.notes || '', cost: o.cost || (o.expenseId ? '' : last?.cost ?? '') }), set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   return (
     <Modal title={`${labText(o)} · ${P(db, o.pid).name}`} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); if (run((d) => setLabDetails(d, o.id, f)).ok) onClose(); }}>
-        <Field label="Supplier (lab)"><input data-autofocus list="dl-labs" value={f.lab} placeholder="e.g. Precision Dental Lab" onChange={(e) => set('lab', e.target.value)} /></Field>
-        <datalist id="dl-labs">{labs.map((x) => <option key={x} value={x} />)}</datalist>
+      <form onSubmit={(e) => { e.preventDefault(); if (run((d) => setLabDetails(d, o.id, f.work ? f : { ...f, work: undefined })).ok) onClose(); }}>
+        <OrderFields db={db} f={f} set={set} />
         <div className="fgrid">
-          <Field label="Due back on"><input type="date" value={f.expected} onChange={(e) => set('expected', e.target.value)} /></Field>
           <Field label="Supplier’s charge (₹)" hint={o.expenseId ? 'Already added to expenses' : 'Optional. Added to expenses under Lab.'}><input type="number" min="0" step="1" inputMode="numeric" value={f.cost} disabled={!!o.expenseId} onChange={(e) => set('cost', e.target.value)} /></Field>
         </div>
         <button className="btn primary">Save</button>
@@ -74,7 +72,7 @@ export default function LabWork() {
     return (
       <li className="fd" key={o.id} data-lab={o.status}>
         <span className={'tm' + (late.has(o.id) || missed ? ' lt' : '')}>{late.has(o.id) ? 'Overdue' : missed ? 'Missed fixing' : LAB_STAGE[o.status].split(',')[0]}<small>{o.status === 'picked' && o.expected ? 'due ' + dm(o.expected) : missed ? 'on ' + dm(missed.date) : o.status === 'arrived' ? dm(o.arrivedOn) : o.status === 'fitted' ? dm(o.fittedOn) : ''}</small></span>
-        <span className="who2"><PatientName p={p} /> <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{o.byHand ? ' · added at the desk' : ''}{o.status === 'arrived' && daysSince(o.arrivedOn) > 0 ? ` · back ${daysSince(o.arrivedOn)} day${daysSince(o.arrivedOn) === 1 ? '' : 's'}` : ''}</span>
+        <span className="who2"><PatientName p={p} />{o.urgent && atLab(o) && <> <span className="badge bad">Urgent</span></>} <span className="rs">{labText(o)}{o.lab ? ' · ' + o.lab : ''}{workText(o) ? ' · ' + workText(o) : ''}{o.shade ? ' · shade ' + o.shade : ''}{atLab(o) && o.status !== 'picked' && o.expected ? ' · due ' + dm(o.expected) : ''}{o.byHand ? ' · added at the desk' : ''}{o.status === 'arrived' && daysSince(o.arrivedOn) > 0 ? ` · back ${daysSince(o.arrivedOn)} day${daysSince(o.arrivedOn) === 1 ? '' : 's'}` : ''}</span>
           <span className="labtrail" aria-label="Progress">{labTrail(db, o).map(([l, d, done]) => <span key={l} className={done ? 'done' : ''}>{done ? '✓ ' : ''}{l}{d ? ' ' + dm(d) : ''}</span>)}</span>
         </span>
         <span className="st" />

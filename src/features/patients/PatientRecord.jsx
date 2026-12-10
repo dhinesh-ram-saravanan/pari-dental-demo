@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { PAY_MODES } from '../../core/constants.js';
 import { inr } from '../../core/format.js';
 import { go, run, setUi, useDb, useUi } from '../../core/store.js';
-import { NotDoneBox, PlanList, Story } from '../../shared/CaseSheet.jsx';
-import { caseStory } from '../../shared/caseSheet.js';
+import { NotDoneBox, RecordTable } from '../../shared/CaseSheet.jsx';
+import { caseStory, recordRows } from '../../shared/caseSheet.js';
 import { FormCard, Head, SheetTable } from '../../shared/PatientBits.jsx';
 import { dueMsg, linkTarget, waLink } from '../../shared/contact.js';
 import { P } from '../../shared/patients.js';
@@ -31,13 +31,11 @@ export default function PatientRecord({ id }) {
           <button type="button" className="btn primary" onClick={() => { if (run((d) => addToQueue(d, p.id, 'Walk-in')).ok) go('/front-desk'); }}>Add to today</button>
         </>
       </Head>
-      <FormCard p={p} />
       <NotDoneBox pending={story.pending} />
-      <div className="sec">Visits</div>
-      <div className="panel"><Story entries={story.entries} /></div>
-      <div className="sec">Treatment plan</div>
-      <div className="panel"><PlanList plans={story.plans} labs={story.labs} /></div>
-      <div className="sec">Balance</div>
+      <FormCard p={p} />
+      <div className="sec">Treatment record</div>
+      <div className="panel"><RecordTable rows={recordRows(db, p.id)} money={rec} /></div>
+      {rec && <><div className="sec">Balance</div>
       <div className="panel">
         <div className="due tot"><span>Balance</span><span data-testid="balance" style={b > 0 ? { color: 'var(--bad)' } : undefined}>{inr(b)}</span></div>
         {b > 0 && (
@@ -51,7 +49,7 @@ export default function PatientRecord({ id }) {
         <details className="more"><summary>Payment list (to remove a wrong entry)</summary>
           <SheetTable db={db} pid={p.id} onRemovePayment={(r) => { if (window.confirm(`Remove this payment of ${inr(r.paid)}? Use this only for a wrong entry.`)) run((d) => deletePayment(d, r.id)); }} />
         </details>
-      </div>
+      </div></>}
       <div className="sec">Tooth chart</div>
       <ToothChart chart={db.charts[p.id]} k={0.7} />
     </>

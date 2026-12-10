@@ -5,7 +5,7 @@ import { seed } from '../../core/seed.js';
 import { payDue } from '../billing/payments.js';
 import { applyImport, exportRows, importCounts, importSheet, parseSheet, xlDate } from './importExcel.js';
 import { REG_HEAD, lastVisit, owingPatients, pendingRows, registerRange, registerRows, registerTable, setRemark, toCsv } from './register.js';
-import { ago, caseStory, pendingLabel, storyEntries } from '../../shared/caseSheet.js';
+import { ago, caseStory, notDoneText, pendingLabel, recordRows, storyEntries } from '../../shared/caseSheet.js';
 import { pendingPlan } from '../../shared/patients.js';
 import { bal } from '../billing/balance.js';
 
@@ -208,7 +208,7 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
   it('pendingLabel: only "to do" is red; in progress and at the lab read calmly', () => {
     const by = Object.fromEntries(pendingPlan(db, setup().id).map((x) => [x.id, pendingLabel(db, x)]));
     expect(by.i1.tone).toBe('todo');
-    expect(by.i1.text).toMatch(/^Not done yet: Teeth Filling 25 — advised 8 Dec 2025 \(/);
+    expect(by.i1.text).toMatch(/^Not done yet: Teeth Filling 25 — planned 8 Dec 2025 \(/);
     expect(by.i2).toEqual({ tone: 'progress', text: 'In progress: Root Canal Treatment 36 — sitting 1 done 8 Dec' });
     expect(by.i3.tone).toBe('lab');
     expect(by.i3.text).toMatch(/^At the lab: Teeth Replacement 46 — measured 07\/12 · at Precision Dental Lab · due back 14\/12/);
@@ -225,5 +225,47 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
     expect(st.plans[0]).toMatchObject({ title: 'Root Canal Treatment – 36', line: '0 of 3 done' });
     const o = db.cases.find((c) => c.ortho);
     expect(caseStory(db, o.pid).plans.find((c) => c.id === o.id).line).toMatch(/^month \d+$/);
+  });
+});
+
+describe('Case sheet: the paper treatment record', () => {
+  const setup = () => {
+    const p = db.patients[5];
+    db.cases = db.cases.filter((c) => c.pid !== p.id); db.visits = db.visits.filter((v) => v.pid !== p.id);
+    db.payments = db.payments.filter((x) => x.pid !== p.id); db.appointments = db.appointments.filter((a) => a.pid !== p.id); db.labOrders = db.labOrders.filter((o) => o.pid !== p.id);
+    db.cases.push({ id: 'cr', pid: p.id, cat: 'g', title: 'RCT', status: 'open', opened: '2026-04-08', items: [
+      { id: 'a', name: 'Consultation', teeth: [], price: 200, done: true, doneDate: '2026-04-08', plannedOn: '2026-04-08' },
+      { id: 'b', name: 'Root Canal Treatment', teeth: ['36'], price: 5000, done: false, plannedOn: '2026-04-08', sittings: 1 },
+      { id: 'c', name: 'Teeth Filling', teeth: ['37'], price: 1000, done: false, plannedOn: '2026-04-08', dropped: { on: '2026-05-02', reason: 'Crown instead' } }] });
+    db.visits.push({ id: 'v1', pid: p.id, caseId: 'cr', date: '2026-04-08', services: [{ name: 'Consultation', teeth: [], price: 200 }], notes: 'Deep caries 36', rx: 'Amoxicillin 500\nParacetamol 650', total: 200, stage: 'closed', nextReason: 'RCT 36' });
+    db.visits.push({ id: 'v2', pid: p.id, caseId: 'cr', date: '2026-05-02', services: [{ name: 'Root Canal Treatment', teeth: ['36'], price: 5000, step: 'Sitting 1' }, { name: 'Crown', teeth: ['37'], price: 6000, step: 'Measurement taken' }], notes: 'Access opening', rx: '', total: 11000, stage: 'closed' });
+    db.payments.push({ id: 'pa', pid: p.id, visitId: 'v1', date: '2026-04-08', amount: 200, mode: 'Cash' }, { id: 'pb', pid: p.id, visitId: 'v2', date: '2026-05-02', amount: 6000, mode: 'UPI' }, { id: 'pc', pid: p.id, visitId: null, date: '2026-05-20', amount: 1000, mode: 'Cash' });
+    return p;
+  };
+  it('one line per treatment, oldest first, with the step the paper uses; notes on the first line, money on the last', () => {
+    const rows = recordRows(db, setup().id);
+    expect(rows.map((r) => [r.date, r.tooth, r.treatment, r.step])).toEqual([
+      ['2026-04-08', '', 'Consultation', 'Done'],
+      ['2026-04-08', '36', 'Root Canal Treatment', 'Planned'],
+      ['2026-04-08', '37', 'Teeth Filling', 'Planned'],
+      ['2026-05-02', '36', 'Root Canal Treatment', 'Sitting 1'],
+      ['2026-05-02', '37', 'Crown', 'Impression taken'],
+      ['2026-05-02', '37', 'Teeth Filling', 'Dropped'],
+      ['2026-05-20', '', 'Payment towards balance (Cash)', ''],
+    ]);
+    expect(rows[0].notes).toBe('Deep caries 36 · Next visit: RCT 36 · Rx: Amoxicillin 500; Paracetamol 650');
+    expect(rows[3]).toMatchObject({ notes: 'Access opening', amount: 5000, paid: null, balance: null });
+    expect(rows[4]).toMatchObject({ notes: '', amount: 6000, paid: 6000, balance: 5000 });
+    expect(rows[5]).toMatchObject({ dropped: true, notes: 'Crown instead' });
+    expect(rows[6]).toMatchObject({ paid: 1000, balance: 4000 });
+  });
+  it('"Not done yet" says when it was planned, that day\'s note, and a booking the patient missed', () => {
+    const p = setup();
+    db.cases.at(-1).items[1].sittings = 0; // not started
+    db.appointments.push({ id: 'am', pid: p.id, date: '2026-04-15', time: '10:00', reason: 'RCT 36', status: 'booked' });
+    const x = pendingPlan(db, p.id).find((y) => y.id === 'b');
+    expect(notDoneText(db, x)).toBe(`Root Canal Treatment 36 — planned 8 Apr 2026 (${ago('2026-04-08')}): Deep caries 36. Booked 15 Apr — did not come.`);
+    db.appointments.at(-1).status = 'visited';
+    expect(notDoneText(db, x)).not.toMatch(/did not come/);
   });
 });

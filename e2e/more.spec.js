@@ -184,25 +184,25 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
 
 test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic settings and reset work', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
-  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning' });
   await page.getByLabel('Teeth for treatment 1').fill('99');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('“99” is not a tooth number');
   await page.getByLabel('Teeth for treatment 1').fill('');
+  await page.getByText('Tooth chart (optional)').click();
   await page.getByRole('button', { name: 'Tooth 36', exact: true }).click();
-  await page.getByRole('button', { name: '+ Add treatment' }).click(); // selected tooth goes to the new row
+  await page.getByRole('button', { name: '+ Add another treatment' }).click(); // selected tooth goes to the new row
   await expect(page.getByLabel('Teeth for treatment 2')).toHaveValue('36');
   await page.getByLabel('Treatment 2', { exact: true }).selectOption('other');
   await page.getByLabel('Treatment 2 name').fill('Desensitising varnish');
-  await page.getByLabel('Price for treatment 2 (optional)').fill('300');
-  await page.getByRole('button', { name: 'Case sheet' }).click();
+  await page.getByRole('button', { name: 'Case sheet', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Mrs. Lakshmi Ramesh' })).toContainText('Not done yet: Teeth Filling 25');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over to reception');
 
   await page.getByRole('link', { name: 'Clinic' }).click();
-  await expect(page.locator('.li').filter({ has: page.getByLabel('Name of Desensitising varnish', { exact: true }) })).toContainText('added in treatment');
+  await expect(page.getByLabel('Name of Desensitising varnish', { exact: true })).toHaveCount(0); // "Other" is typed each time, not added to the price list
   await page.getByLabel('New service name').fill('Night guard');
   await page.getByLabel('Price', { exact: true }).fill('2500');
   await page.getByRole('button', { name: 'Add', exact: true }).click();

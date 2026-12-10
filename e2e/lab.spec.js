@@ -17,13 +17,13 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   // 1 · Doctor takes the measurement and hands over.
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Today' }).click();
-  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement · ₹5,000' });
-  await expect(page.getByLabel('Step for treatment 1')).toHaveValue('measure');
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement' });
+  await expect(page.getByRole('group', { name: 'Step for treatment 1' }).getByRole('button', { pressed: true })).toHaveText('Impression taken');
   await page.getByLabel('Teeth for treatment 1').fill('36');
   await expect(page.getByText('Reception books the fixing at checkout')).toBeVisible();
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
-  await page.getByLabel('Step for treatment 2').selectOption('later');
+  await page.getByRole('button', { name: '+ Add another treatment' }).click();
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Cleaning' });
+  await page.getByRole('group', { name: 'Step for treatment 2' }).getByRole('button', { name: 'Plan for later' }).click();
   await expect(page.locator('.savebar')).toContainText('1 planned for later');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over');
@@ -112,8 +112,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await setRole(page, 'Doctor');
   await expect(page.locator('.labnote.in')).toContainText('Teeth Replacement 36 has arrived from the lab');
   await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Teeth Replacement');
-  await expect(page.getByLabel('Step for treatment 1')).toHaveValue('fit');
-  await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('0'); // already charged at the measurement
+  await expect(page.getByRole('group', { name: 'Step for treatment 1' }).getByRole('button', { pressed: true })).toHaveText('Fixed today');
   await expect(page.getByTestId('not-done')).toContainText('Teeth Cleaning'); // the plan made last time, listed to tap (not filled in)
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(page.getByRole('button', { name: 'Tooth 36, Crown' })).toHaveCount(0); // chair is free now
@@ -165,6 +164,7 @@ test('mistakes can be undone: the doctor takes a visit back, reception reopens a
   await expect(toast(page)).toContainText('back in your chair');
   await expect(page.getByLabel('Remarks for the register (optional)')).toHaveValue('first try');
   await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Teeth Filling');
+  await page.getByText('Tooth chart (optional)').click();
   await page.getByRole('radio', { name: 'Milk teeth' }).click(); // child chart
   await expect(page.getByRole('button', { name: 'Tooth 55', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tooth 18', exact: true })).toHaveCount(0);

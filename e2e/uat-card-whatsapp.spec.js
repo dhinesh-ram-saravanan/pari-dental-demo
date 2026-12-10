@@ -12,7 +12,7 @@ test('every patient name in reception’s lists opens the patient card, which cl
     await today.getByRole('button', { name: `Show ${name}’s card` }).click();
     const c = card(page, name);
     await expect(c).toContainText('Patient form · Reg.');
-    await expect(c).toContainText('Last visits');
+    await expect(c).toContainText('Treatment record');
     await expect(c.getByRole('button', { name: 'Open full case sheet' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(c).toHaveCount(0);

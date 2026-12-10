@@ -5,8 +5,9 @@ import { P } from '../../shared/patients.js';
 import { RX, RX_RENAMED } from '../../core/constants.js';
 import { addDays, today } from '../../core/format.js';
 import { pendingPlan } from '../../shared/patients.js';
-import { agoText, fmtMins, newDraft, nextReasonFor, noteFor, recFromItem, rxAdd, rxClash, rxNeedsCheck, setChart, stepFor } from './draft.js';
+import { agoText, fmtMins, newDraft, nextFor, nextReasonOf, noteFor, recFromItem, rxAdd, rxClash, rxNeedsCheck, setChart, stepFor } from './draft.js';
 import { dropItem, handOver, takeBack } from './visit.js';
+import { planHistory, planHistoryText } from './history.js';
 
 describe('prescription allergy warning', () => {
   it('names the medicine that clashes, not the first one in a repeated prescription', () => {
@@ -148,12 +149,13 @@ describe('acceptance-test fixes (doctor)', () => {
     expect(db.visits.at(-1).complaint).toBe('Pain 36 since 3 days');
   });
 
-  it('B10: next-visit reason is what was planned, not "Review"', () => {
-    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done'), rec('Teeth Filling', '36', 'later')], [], 'g')).toBe('Teeth Filling 36');
-    expect(nextReasonFor([rec('Root Canal Treatment', '46', 'sitting')], [], 'g')).toBe('Root Canal Treatment 46 (next sitting)');
-    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done')], [{ name: 'Wisdom Teeth Removal', teeth: ['48'] }], 'g')).toBe('Wisdom Teeth Removal 48');
-    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done')], [], 'g')).toBe('Review');
-    expect(nextReasonFor([], [], 'o')).toBe('Monthly adjustment');
+  it('B10: the next sitting suggested is what was planned, and becomes the booking reason', () => {
+    expect(nextFor([rec('Teeth Cleaning', '', 'done'), rec('Teeth Filling', '36', 'later')], [])).toMatchObject({ name: 'Teeth Filling', teeth: '36', note: '' });
+    expect(nextReasonOf(nextFor([rec('Root Canal Treatment', '46', 'sitting')], []), 'g')).toBe('Root Canal Treatment 46 (next sitting)');
+    expect(nextReasonOf(nextFor([rec('Teeth Cleaning', '', 'done')], [{ name: 'Wisdom Teeth Removal', svcId: 'x', teeth: ['48'] }]), 'g')).toBe('Wisdom Teeth Removal 48');
+    expect(nextReasonOf(nextFor([rec('Teeth Cleaning', '', 'done')], []), 'g')).toBe('Review');
+    expect(nextReasonOf(null, 'o')).toBe('Monthly adjustment');
+    expect(nextReasonOf({ name: 'Root Canal Treatment', teeth: '36, 37', note: 'Obturation' }, 'g')).toBe('Root Canal Treatment 36,37 (obturation)');
   });
 
   it('B13: brand names clash, every clashing line is found, and typed text is checked once', () => {
@@ -173,5 +175,55 @@ describe('acceptance-test fixes (doctor)', () => {
   it('B17: long waits read in hours', () => {
     expect(fmtMins(45)).toBe('45 min');
     expect(fmtMins(605)).toBe('10 h 5 min');
+  });
+});
+
+describe('treatment record like the paper case sheet (phase 2)', () => {
+  let db, cur;
+  const svc = (n) => db.services.find((s) => s.name === n);
+  const line = (n, teeth, when, note = '') => ({ svcId: svc(n).id, name: n, teeth, price: String(svc(n).price), when, note });
+  beforeEach(() => { db = seed(); cur = curQ(db); db.cases = db.cases.filter((x) => x.pid !== cur.pid); db.labOrders = db.labOrders.filter((o) => o.pid !== cur.pid); });
+
+  it('each line keeps its own note on the visit; the next sitting becomes a plan item with that day\'s findings', () => {
+    const r = handOver(db, { pid: cur.pid, caseId: 'new', recs: [line('Root Canal Treatment', '36', 'sitting', 'Access opening, BMP, dressing placed.')], notes: 'Deep caries 36, pulp exposed.',
+      next: { svcId: svc('Root Canal Treatment').id, name: 'Root Canal Treatment', teeth: '36', note: 'Obturation' }, nextIn: '7', nextReason: 'Root Canal Treatment 36 (obturation)', rx: '' });
+    expect(r.ok).toBe(true);
+    const v = db.visits.at(-1), c = db.cases.find((x) => x.id === v.caseId);
+    expect(v.services[0]).toMatchObject({ name: 'Root Canal Treatment', teeth: ['36'], step: 'Sitting 1', note: 'Access opening, BMP, dressing placed.' });
+    expect(v).toMatchObject({ nextReason: 'Root Canal Treatment 36 (obturation)', suggest: '7' });
+    expect(c.items).toHaveLength(1); // the sitting under way is the same item: no second RCT 36
+    expect(c.items[0].plannedNote).toBe('Deep caries 36, pulp exposed. · Obturation');
+    expect(c.status).toBe('open');
+  });
+
+  it('a different next treatment is added to the plan; "Plan for later" keeps the day\'s note', () => {
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [line('Teeth Cleaning', '', 'done'), line('Teeth Filling', '46', 'later', 'Class II caries 46')], notes: 'Calculus ++',
+      next: { svcId: svc('Wisdom Teeth Removal').id, name: 'Wisdom Teeth Removal', teeth: '48', note: '' }, rx: '' });
+    const c = db.cases.at(-1);
+    expect(c.items.map((x) => [x.name, x.teeth.join(), x.done, x.plannedNote || ''])).toEqual([
+      ['Teeth Cleaning', '', true, ''], ['Teeth Filling', '46', false, 'Class II caries 46'], ['Wisdom Teeth Removal', '48', false, 'Calculus ++']]);
+    expect(pendingPlan(db, cur.pid).every((x) => x.plannedOn === today())).toBe(true);
+  });
+
+  it('a wrong tooth on the next sitting is refused', () => {
+    expect(handOver(db, { pid: cur.pid, caseId: 'new', recs: [line('Teeth Cleaning', '', 'done')], next: { svcId: '', name: 'Teeth Filling', teeth: '99', note: '' }, rx: '' }))
+      .toMatchObject({ ok: false, msg: '“99” is not a tooth number. Use 11–48, or 51–85 for milk teeth.' });
+  });
+
+  it('history: planned when, the findings, and bookings not kept', () => {
+    const t = today(), planned = addDays(t, -240), booked = addDays(t, -233);
+    const x = { pid: cur.pid, name: 'Root Canal Treatment', teeth: ['36'], since: planned, plannedNote: 'Deep caries 36' };
+    db.appointments = db.appointments.filter((a) => a.pid !== cur.pid); // the sample day has its own missed booking for her
+    db.visits = db.visits.filter((v) => v.pid !== cur.pid);
+    db.appointments.push({ id: 'm1', pid: cur.pid, date: booked, time: '10:00', reason: 'RCT', status: 'booked' });
+    db.appointments.push({ id: 'm2', pid: cur.pid, date: addDays(t, -250), time: '10:00', reason: 'old', status: 'booked' }); // before it was planned
+    db.appointments.push({ id: 'm3', pid: cur.pid, date: addDays(t, -100), time: '10:00', reason: 'kept', status: 'visited' });
+    const h = planHistory(db, x, t), day = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== t.slice(0, 4) ? { year: 'numeric' } : {}) });
+    expect(h).toEqual({ what: 'Root Canal Treatment 36', planned: `planned ${day(planned)} (7 months ago)`, note: 'Deep caries 36', missed: `Booked ${day(booked)} — did not come.` });
+    expect(planHistoryText(db, x, t)).toBe(`Root Canal Treatment 36 — planned ${day(planned)} (7 months ago): Deep caries 36. Booked ${day(booked)} — did not come.`);
+    expect(planHistoryText(db, { ...x, plannedNote: '' }, addDays(planned, 1))).toBe(`Root Canal Treatment 36 — planned ${day(planned)} (yesterday).`);
+    // older plans have no note of their own: that day's visit notes are used
+    db.visits.push({ id: 'vh', pid: cur.pid, date: planned, notes: 'Caries on 36, RCT advised.', services: [] });
+    expect(planHistory(db, { ...x, plannedNote: '' }, t).note).toBe('Caries on 36, RCT advised.');
   });
 });

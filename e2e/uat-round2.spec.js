@@ -52,13 +52,13 @@ test('3 · appointment times follow clinic hours: 10–1 and 4:30–9:30, Sunday
 
 test('4–6, 8 · a fixing visit brings the next sitting too; plan and Today row are named after the treatment', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
-  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement · ₹5,000' });
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement' });
   await page.getByLabel('Teeth for treatment 1').fill('36');
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Root Canal Treatment · ₹4,000' });
+  await page.getByRole('button', { name: '+ Add another treatment' }).click();
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Root Canal Treatment' });
   await page.getByLabel('Teeth for treatment 2').fill('46');
-  await page.getByLabel('Step for treatment 2').selectOption({ label: 'Sitting 1 today, more sittings needed' });
-  await page.getByLabel('Treatment plan', { exact: true }).selectOption('new');
+  await page.getByRole('group', { name: 'Step for treatment 2' }).getByRole('button', { name: 'Sitting 1' }).click();
+  // nothing here belongs to her old plan, so this starts a new one by itself
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   // 5 · not owed until reception charges it
   await page.getByRole('link', { name: 'Overview' }).click();
@@ -88,11 +88,9 @@ test('4–6, 8 · a fixing visit brings the next sitting too; plan and Today row
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
   // 4 · both rows are there by themselves
-  await expect(page.getByLabel('Step for treatment 1')).toHaveValue('fit');
+  await expect(page.getByRole('group', { name: 'Step for treatment 1' }).getByRole('button', { pressed: true })).toHaveText('Fixed today');
   await expect(page.getByLabel('Treatment 2', { exact: true }).locator('option:checked')).toContainText('Root Canal Treatment');
-  await expect(page.getByLabel('Step for treatment 2')).toHaveValue('sitting');
-  await expect(page.getByLabel('Step for treatment 2').locator('option:checked')).toHaveText('Sitting 2 today, more sittings needed');
-  await expect(page.getByLabel('Price for treatment 2 (optional)')).toHaveValue('0');
+  await expect(page.getByRole('group', { name: 'Step for treatment 2' }).getByRole('button', { pressed: true })).toHaveText('Sitting 2');
 });
 
 test('9 · the tablet tells a patient already checked in, instead of a new token', async ({ page }) => {
@@ -129,7 +127,7 @@ test('11–13 · 0091 numbers, phone form without a covering message, receipt an
   await page.getByRole('dialog').getByRole('button', { name: 'Full' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Not needed' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('#print')).toContainText('Clinic: 86878 88934 · Mobile: 98842 42784');
+  await expect(page.locator('#print img.sheetbg')).toHaveAttribute('src', '/letterhead.jpg'); // clinic and mobile numbers are printed on the letterhead itself
   // register print keeps "(planned)" for patients not seen yet
   await page.goto('/#/patients/treatment');
   await page.getByRole('button', { name: 'Print or save PDF' }).click();

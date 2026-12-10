@@ -23,7 +23,8 @@ test('checkout: Account transfer is a payment mode and saving prints the receipt
 
 test('doctor: sittings carry on by themselves, and pressing a wrongly marked tooth again undoes it', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
-  // tooth undo
+  // tooth undo (the chart is folded away; the doctor opens it only if he wants it)
+  await page.getByText('Tooth chart (optional)').click();
   await page.getByRole('button', { name: 'Tooth 24', exact: true }).click();
   await page.getByRole('button', { name: 'Crown', exact: true }).click();
   const marked = page.getByRole('button', { name: 'Tooth 24, Crown' });
@@ -37,10 +38,10 @@ test('doctor: sittings carry on by themselves, and pressing a wrongly marked too
   await expect(page.getByRole('button', { name: 'Tooth 16, Crown' })).toBeVisible();
 
   // sitting 1 today, charged in full
-  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Root Canal Treatment · ₹4,000' });
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Root Canal Treatment' });
   await page.getByLabel('Teeth for treatment 1').fill('36');
-  await page.getByLabel('Step for treatment 1').selectOption({ label: 'Sitting 1 today, more sittings needed' });
-  await expect(page.getByRole('radio', { name: 'Ongoing' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('group', { name: 'Step for treatment 1' }).getByRole('button', { name: 'Sitting 1' }).click();
+  await expect(page.locator('.savebar')).toContainText('Next: Root Canal Treatment 36 (next sitting)'); // suggested by itself
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
@@ -58,12 +59,10 @@ test('doctor: sittings carry on by themselves, and pressing a wrongly marked too
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
   await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Root Canal Treatment'); // picked up by itself
-  const step = page.getByLabel('Step for treatment 1');
-  await expect(step).toHaveValue('sitting');
-  await expect(step.locator('option:checked')).toHaveText('Sitting 2 today, more sittings needed');
-  await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('0');
+  const step = page.getByRole('group', { name: 'Step for treatment 1' });
+  await expect(step.getByRole('button', { pressed: true })).toHaveText('Sitting 2');
   await expect(page.getByLabel('Teeth for treatment 1')).toHaveValue('36');
-  await step.selectOption({ label: 'Sitting 2 today, treatment completed' });
+  await step.getByRole('button', { name: 'Done today (sitting 2, completed)' }).click();
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await page.goto('/#/patients/treatment');
   await expect(page.locator('table.reg')).toContainText('Root Canal Treatment 36 (sitting 1)');

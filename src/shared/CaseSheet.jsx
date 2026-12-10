@@ -1,4 +1,4 @@
-import { fmtD, fmtS, inr } from '../core/format.js';
+import { fmtS, inr } from '../core/format.js';
 // Pieces of the case sheet screen, also used by the pop-up card. The print has its own paper layout over the same data.
 
 // At the top: treatment advised and still not done in a red box; work in progress or at the lab, calmly below it.
@@ -13,48 +13,29 @@ export function NotDoneBox({ pending }) {
   );
 }
 
-// Every plan and item, with lab status. Dropped items are crossed out with their reason.
-export function PlanList({ plans, labs }) {
-  if (!plans.length && !labs.length) return <p className="sm muted">No treatment plan yet.</p>;
-  return (
-    <>
-      {plans.map((c) => (
-        <div className="row-item" key={c.id} style={{ display: 'block' }}>
-          <div><b>{c.title}</b> <span className="sm muted">{c.line}</span> <span className={'pill ' + (c.open ? 'wait' : 'done')}>{c.open ? 'Ongoing' : 'Completed'}</span></div>
-          {c.items.map((x) => (
-            <div key={x.id} className="sm" style={{ marginTop: 4 }}>
-              {x.state === 'dropped' ? <><s>{x.text}</s> <span className="muted">dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`}</span></>
-                : x.state === 'done' ? <>{x.text} <span className="muted">done {fmtS(x.on)}</span></>
-                  : x.label && x.label.tone !== 'todo' ? <>{x.label.text}</>
-                    : <>{x.text} <b style={{ color: 'var(--bad)' }}>not done yet</b> <span className="muted">advised {fmtS(x.on)}</span></>}
-              {x.lab && x.label?.tone !== 'lab' && <div className="muted">Lab: {x.lab}</div>}
-            </div>
-          ))}
-        </div>
-      ))}
-      {labs.map((o) => <div className="row-item sm" key={o.id}><span><b>{o.text}</b> (lab)</span><span className="muted">{o.line}</span></div>)}
-    </>
-  );
-}
-
-// Every visit, open, in date order (oldest first). `last` keeps only the most recent few.
-export function Story({ entries, last }) {
-  const list = last ? entries.slice(-last) : entries;
+// The treatment record as on the back of the paper case sheet, newest at the bottom.
+// money: show Amount, Paid and Balance (reception and print; the doctor reads it without rates).
+// lastDays: keep only the most recent few visit dates (the pop-up).
+export function RecordTable({ rows, money, lastDays }) {
+  const days = [...new Set(rows.map((r) => r.date))], keep = lastDays ? new Set(days.slice(-lastDays)) : null;
+  const list = keep ? rows.filter((r) => keep.has(r.date)) : rows;
   if (!list.length) return <p className="sm muted">No visits yet.</p>;
   return (
-    <ol className="tl" data-testid="story">
-      {list.map((e) => (
-        <li key={e.id}>
-          <div className="tl-h"><b>{fmtD(e.date)}{e.waiting && <span className="pill wait" style={{ marginLeft: 8 }}>Waiting at reception</span>}</b><span className="sm">Balance <b style={e.balance > 0 ? { color: 'var(--bad)' } : undefined}>{inr(e.balance)}</b></span></div>
-          {e.payment && <div>Payment towards balance: {inr(e.paid)} ({e.payment})</div>}
-          {e.complaint && <div><span className="muted">Complaint:</span> {e.complaint}</div>}
-          {e.notes && <div><span className="muted">Findings and notes:</span> {e.notes}</div>}
-          {e.done.length > 0 && <div><span className="muted">Treatment done:</span> {e.done.map((d) => d.text + (d.tooth ? ` (tooth ${d.tooth})` : '')).join(', ')}</div>}
-          {e.advice && <div><span className="muted">Advice:</span> {e.advice}</div>}
-          {e.rx && <div className="rx">℞ {e.rx}</div>}
-          {!e.payment && (e.bill > 0 || e.paid > 0) && <div className="sm muted">{e.waiting ? `Bill ${inr(e.bill)}, to be paid at reception` : `Charged ${inr(e.charge)} · Paid ${inr(e.paid)}`}</div>}
-        </li>
-      ))}
-    </ol>
+    <div className="tw" tabIndex={0} role="region" aria-label="Treatment record">
+      <table className="sheet" data-testid="record">
+        <thead><tr><th>Date</th><th>Tooth</th><th>Treatment done</th><th>Notes / advice</th>{money && <><th className="num">Amount</th><th className="num">Paid</th><th className="num">Balance</th></>}</tr></thead>
+        <tbody>
+          {list.map((r, i) => (
+            <tr key={r.key} className={r.planned || r.dropped ? 'muted' : undefined}>
+              <td className="sm">{i === 0 || list[i - 1].date !== r.date ? fmtS(r.date) : ''}</td>
+              <td>{r.tooth || '–'}</td>
+              <td>{r.dropped ? <s>{r.treatment}</s> : r.treatment}{r.step && <span className="sm muted"> · {r.step}</span>}{r.waiting && r.notes !== undefined && i === list.findIndex((x) => x.visitId === r.visitId) && <span className="pill wait" style={{ marginLeft: 6 }}>Waiting at reception</span>}</td>
+              <td className="sm" style={{ whiteSpace: 'pre-line' }}>{r.notes}</td>
+              {money && <><td className="num">{r.amount ? inr(r.amount) : ''}</td><td className="num">{r.paid ? inr(r.paid) : ''}</td><td className="num" style={r.balance > 0 ? { color: 'var(--bad)' } : undefined}>{r.balance != null ? inr(r.balance) : ''}</td></>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

@@ -85,15 +85,15 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   await fresh(page, '/#/doctor', 'doctor');
   await page.getByLabel('Remarks for the register (optional)').fill('Sensitive to cold');
   await page.getByRole('button', { name: '1 week' }).click();
-  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
-  await expect(page.getByLabel('Clinical notes')).toHaveValue('Full mouth scaling and polishing done.'); // from the chosen treatment
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning' });
+  await expect(page.getByLabel('Note for treatment 1')).toHaveValue('Full mouth scaling and polishing done.'); // from the chosen treatment
   await page.reload();
   await expect(page.getByLabel('Remarks for the register (optional)')).toHaveValue('Sensitive to cold');
   await expect(page.getByRole('button', { name: '1 week' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('radio', { name: 'Ongoing' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByLabel('Note for treatment 1')).toHaveValue('Full mouth scaling and polishing done.');
 
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Filling · ₹1,000' });
+  await page.getByRole('button', { name: '+ Add another treatment' }).click();
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Filling' });
   await expect(page.getByLabel('Teeth for treatment 2')).toHaveValue('25'); // from the open plan
   await expect(page.getByText('Still planned')).toHaveCount(0);
 
@@ -110,7 +110,7 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   await expect(toast(page)).toContainText('handed over');
   await setRole(page, 'Reception');
   await page.goto('/#/patients/p1');
-  await expect(page.locator('.tl')).toContainText('Full mouth scaling and polishing done.');
+  await expect(page.getByTestId('record')).toContainText('Full mouth scaling and polishing done.'); // the case sheet's treatment record
 });
 
 test('print layouts: record is two A4 sheets, register is one landscape page, receipt and prescription fit one page', async ({ page }) => {

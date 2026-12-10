@@ -286,7 +286,7 @@ describe('the visit flow', () => {
     expect(tq(db).at(-1).source).toBe('Appointment');
     expect(db.appointments.find((a) => a.pid === 'p9' && a.date === t).status).toBe('checked-in');
   });
-  it('hand over: blank price waits for reception, typed "Other" becomes a service, chart is marked', () => {
+  it('hand over: blank price waits for reception, typed "Other" is not added to the price list, chart is marked', () => {
     const cur = curQ(db), n = db.services.length;
     expect(handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: '', teeth: '', price: '' }] }).ok).toBe(false);
     const r = handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: db.services.find((s) => s.name === 'Teeth Filling').id, name: 'Teeth Filling', teeth: '25', price: '' }, { svcId: 'other', name: 'Desensitising varnish', teeth: '', price: '300' }], rx: 'x', nextIn: '7', nextReason: 'Review', close: null, remarks: 'ok' });
@@ -295,8 +295,8 @@ describe('the visit flow', () => {
     expect(q.status).toBe('checkout');
     expect(v.services.map((s) => s.price)).toEqual([null, 300]);
     expect(v).toMatchObject({ total: 300, stage: 'checkout', suggest: '7', remarks: 'ok' });
-    expect(db.services.length).toBe(n + 1);
-    expect(db.services.at(-1)).toMatchObject({ name: 'Desensitising varnish', byDoctor: true });
+    expect(db.services.length).toBe(n); // typed each time; reception sets the amount at checkout
+    expect(v.services[1]).toMatchObject({ name: 'Desensitising varnish' });
     expect(db.charts[cur.pid]['25']).toBe('filled');
     expect(curQ(db)).toBeUndefined();
   });

@@ -84,6 +84,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
   test('3 · Doctor: chart a tooth, record treatments, hand over', async () => {
     await setRole(page, 'Doctor');
     await expect(page.getByRole('heading', { name: 'Mrs. Lakshmi Ramesh' })).toBeVisible();
+    await page.getByText('Tooth chart (optional)').click(); // folded away: the doctor opens it only if he wants it
     await page.getByRole('button', { name: 'Tooth 24', exact: true }).click();
     await page.getByRole('button', { name: 'Decay' }).click();
     await expect(page.getByRole('button', { name: 'Tooth 24, Decay' })).toBeVisible();
@@ -91,13 +92,12 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await page.getByRole('button', { name: 'Teeth Filling 25', exact: true }).click(); // the plan made months ago, tapped from "Not done yet"
     await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Teeth Filling');
     await expect(page.getByLabel('Teeth for treatment 1')).toHaveValue('25');
-    await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('1000');
-    await page.getByLabel('Price for treatment 1 (optional)').fill(''); // blank: reception enters it
     await page.getByLabel('Remarks for the register (optional)').fill('Sensitive to cold');
     await page.getByRole('button', { name: '1 week' }).click();
     await page.getByText('Prescription', { exact: true }).click();
     await page.getByRole('button', { name: '+ Sensitivity toothpaste' }).click();
-    await expect(page.locator('.savebar')).toContainText('1 price for reception');
+    await expect(page.locator('.savebar')).toContainText('Teeth Filling 25');
+    await expect(page.locator('.dgrid .panel').first()).not.toContainText('₹'); // no rates on the doctor's screen
     await axe(page);
     await page.screenshot({ path: 'screenshots/desktop-doctor-recording.png', fullPage: true });
     await page.getByRole('button', { name: 'Hand over to reception' }).click();
@@ -117,9 +117,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
 
     await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
     const sheet = page.getByRole('dialog', { name: 'Lakshmi Ramesh · checkout' });
-    await expect(sheet).toContainText('enter price');
-    await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(toast(page)).toContainText('Enter the price for every treatment');
+    await expect(sheet.getByLabel('Price for Teeth Filling')).toHaveValue('1000'); // from the price list: the doctor never types rates
     await sheet.getByLabel('Price for Teeth Filling').fill('800'); // list price is 1,000 → approval
     await expect(sheet.getByTestId('total-due')).toHaveText('₹800');
     await sheet.getByLabel('Amount received').fill('500');
@@ -225,7 +223,7 @@ test('6 · Registers: import the sample Excel, check the preview, export and re-
 
   // The imported patient has a record with the legacy visit; the register sorts both ways.
   await page.getByRole('link', { name: 'Ramya S' }).click();
-  await expect(page.locator('table.sheet')).toContainText('Scaling');
+  await expect(page.getByTestId('record')).toContainText('Scaling'); // the legacy visit from the Excel sheet
   await page.goto('/#/patients/treatment');
   const sort = page.getByRole('button', { name: /Sort by Patient name/ });
   await sort.click(); await expect(sort).toHaveAccessibleName(/ascending/);

@@ -1,8 +1,8 @@
 import { ageOf } from '../../core/age.js';
 import { DECL, MARKS } from '../../core/constants.js';
-import { fmtS, inr } from '../../core/format.js';
+import { fmtS, inr, sum } from '../../core/format.js';
 import { run, setUi } from '../../core/store.js';
-import { caseStory } from '../../shared/caseSheet.js';
+import { caseStory, recordRows } from '../../shared/caseSheet.js';
 // Print layouts. Rendered into #print (hidden on screen) and sent to the printer.
 
 const Row = ({ a, b, c, d }) => <div className="pr"><div style={{ flex: 1 }}><span>{a}</span> {b}</div>{c && <div style={{ flex: 1 }}><span>{c}</span> {d}</div>}</div>;
@@ -12,9 +12,10 @@ const GREEN = '#2e7d4f';
 export const printCase = (db, p) => { setUi({ print: <RecordPrint db={db} p={p} /> }); run(() => ({ ok: true, msg: `Case sheet printed for ${p.name} (Reg. No. ${p.reg})` })); };
 
 // The case sheet, with the same content as the screen. Page 1, on the clinic letterhead: patient details, medical history,
-// what is not done yet, examination and treatment plan. Page 2 (the back): every visit with notes, advice, Rx and money. Print it, or save it as PDF from the print window.
+// what is not done yet, examination and treatment plan. Page 2 (the back): the treatment record table, with ruled lines to write on. Print it, or save it as PDF from the print window.
 export function RecordPrint({ db, p }) {
-  const ch = db.charts[p.id] || {}, { pending, entries: rows, plans, labs } = caseStory(db, p.id);
+  // blank ruled lines fill the rest of the back page; a tall entry (long notes) uses up more of them
+  const ch = db.charts[p.id] || {}, { pending, plans, labs } = caseStory(db, p.id), rows = recordRows(db, p.id);
   const pal = (arr) => arr.map((n, i) => <span key={n}>{i > 0 && ' '}{ch[n] ? <b style={{ color: '#c2261a' }}>{String(n)[1]}</b> : String(n)[1]}</span>);
   const women = [p.preg && 'Pregnant', p.nurse && 'Nursing a child'].filter(Boolean).join(', ');
   return (
@@ -41,7 +42,7 @@ export function RecordPrint({ db, p }) {
               <b style={{ color: GREEN }}>Treatment plan</b>
               {plans.map((c) => (
                 <p key={c.id} style={{ margin: '.2em 0' }}>{c.title}{c.ortho ? ` · ${c.line}` : ': '}
-                  {c.items.map((x, i) => <span key={x.id}>{i > 0 && '; '}{x.state === 'dropped' ? <><s>{x.text}</s> (dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`})</> : x.label && x.label.tone !== 'todo' ? <>{x.label.text}</> : <>{x.text} ({x.state === 'done' ? `done ${fmtS(x.on)}` : `not done, advised ${fmtS(x.on)}`}){x.lab && ` · lab: ${x.lab}`}</>}</span>)}
+                  {c.items.map((x, i) => <span key={x.id}>{i > 0 && '; '}{x.state === 'dropped' ? <><s>{x.text}</s> (dropped {fmtS(x.on)}{x.reason && `: ${x.reason}`})</> : x.label && x.label.tone !== 'todo' ? <>{x.label.text}</> : <>{x.text} ({x.state === 'done' ? `done ${fmtS(x.on)}` : `not done, planned ${fmtS(x.on)}`}){x.lab && ` · lab: ${x.lab}`}</>}</span>)}
                 </p>
               ))}
               {labs.map((o) => <p key={o.id} style={{ margin: '.2em 0' }}>{o.text} (lab): {o.line}</p>)}
@@ -53,15 +54,14 @@ export function RecordPrint({ db, p }) {
       <div className="pg" style={{ breakBefore: 'page' }}>
         <b style={{ color: GREEN }}>Treatment record · {p.title} {p.name} · Reg. No. {p.reg}</b>
         <table className="pt" style={{ marginTop: '3mm' }}>
-          <thead><tr><th style={{ width: '11%' }}>Date</th><th style={{ width: '9%' }}>Tooth</th><th>Complaint, findings, treatment done, advice, prescription</th><th style={{ width: '10%' }}>Amount</th><th style={{ width: '10%' }}>Paid</th><th style={{ width: '10%' }}>Balance</th></tr></thead>
+          <thead><tr><th style={{ width: '11%' }}>Date</th><th style={{ width: '8%' }}>Tooth</th><th style={{ width: '25%' }}>Treatment done</th><th>Notes / advice</th><th style={{ width: '9%' }}>Amount</th><th style={{ width: '9%' }}>Paid</th><th style={{ width: '9%' }}>Balance</th></tr></thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}><td>{fmtS(r.date)}</td><td>{[...new Set(r.done.flatMap((d) => d.tooth ? d.tooth.split(', ') : []))].join(', ')}</td>
-                <td>{r.payment && `Payment towards balance (${r.payment})`}{r.waiting && <b>Waiting at reception. </b>}{r.complaint && <div>Complaint: {r.complaint}</div>}{r.notes && <div>Findings: {r.notes}</div>}
-                  {r.done.length > 0 && <div><b>Done: {r.done.map((d) => d.text + (d.tooth ? ' ' + d.tooth : '')).join(', ')}</b></div>}{r.advice && <div>Advice: {r.advice}</div>}{r.rx && <div style={{ whiteSpace: 'pre-line' }}>℞ {r.rx}</div>}</td>
-                <td>{r.bill ? inr(r.bill) : ''}</td><td>{r.paid ? inr(r.paid) : ''}</td><td>{inr(r.balance)}</td></tr>
+            {rows.map((r, i) => (
+              <tr key={r.key}><td>{i === 0 || rows[i - 1].date !== r.date ? fmtS(r.date) : ''}</td><td>{r.tooth}</td>
+                <td>{r.dropped ? <s>{r.treatment}</s> : r.treatment}{r.step && ` — ${r.step}`}{r.waiting && r.notes && ' (waiting at reception)'}</td><td style={{ whiteSpace: 'pre-line' }}>{r.notes}</td>
+                <td>{r.amount ? inr(r.amount) : ''}</td><td>{r.paid ? inr(r.paid) : ''}</td><td>{r.balance != null ? inr(r.balance) : ''}</td></tr>
             ))}
-            {Array.from({ length: Math.max(4, 18 - rows.length) }, (_, i) => <tr key={'e' + i}><td /><td /><td /><td /><td /><td /></tr>)}
+            {Array.from({ length: Math.max(2, 22 - sum(rows, (r) => Math.ceil(Math.max(1, r.notes.length / 30, (r.treatment.length + r.step.length + 3) / 20)))) }, (_, i) => <tr key={'e' + i}><td /><td /><td /><td /><td /><td /><td /></tr>)}
           </tbody>
         </table>
       </div>

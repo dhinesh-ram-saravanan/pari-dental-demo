@@ -2,7 +2,7 @@ import { ageOf } from '../../core/age.js';
 import { ALLERGY_CLASH, MARKS } from '../../core/constants.js';
 import { addLog } from '../../core/logs.js';
 import { addDays, today, uid } from '../../core/format.js';
-import { P, SV, itemText, openCases, svByName } from '../../shared/patients.js';
+import { P, SV, openCases, svByName } from '../../shared/patients.js';
 import { labFor } from '../lab/lab.js';
 
 export const blankRec = (teeth = '') => ({ key: uid(), svcId: '', name: '', teeth, price: '', planItemId: null, when: 'done' });
@@ -16,12 +16,16 @@ export function noteFor(db, r, n = 1) {
   if (s.marks === 'rct') return r.when === 'sitting' ? (n > 1 ? 'BMP, dressing changed.' : 'Access opening, BMP, dressing placed.') : n > 1 ? 'Obturation done.' : s.note;
   return s.note;
 }
-// Next-visit reason: what this visit leaves to do, else the oldest planned item, else a review.
-export function nextReasonFor(recs, pending, cat) {
+// "Next sitting suggested", worked out until the doctor changes it: what this visit leaves to do,
+// else the oldest planned item, else nothing (a review). { svcId, name, teeth, note }
+export function nextFor(recs, pending) {
   const r = recs.find((x) => x.name && ['later', 'sitting', 'measure'].includes(x.when));
-  if (r) return r.name + (r.teeth ? ' ' + r.teeth.replace(/\s/g, '') : '') + (r.when === 'sitting' ? ' (next sitting)' : r.when === 'measure' ? ' fixing' : '');
-  return pending[0] ? itemText(pending[0]) : cat === 'o' ? 'Monthly adjustment' : 'Review';
+  if (r) return { svcId: r.svcId, name: r.name, teeth: r.teeth, note: r.when === 'sitting' ? 'Next sitting' : r.when === 'measure' ? 'Fixing' : '' };
+  const x = pending[0];
+  return x ? { svcId: x.svcId || 'other', name: x.name, teeth: x.teeth.join(', '), note: '' } : { svcId: '', name: '', teeth: '', note: '' };
 }
+// The next booking's reason for reception and the call lists: "Root Canal Treatment 36 (next sitting)", else a review.
+export const nextReasonOf = (n, cat) => (n?.name ? n.name + (n.teeth ? ' ' + n.teeth.replace(/\s/g, '') : '') + (n.note ? ` (${n.note.toLowerCase()})` : '') : cat === 'o' ? 'Monthly adjustment' : 'Review');
 // "12 months ago", for how long a planned item has waited.
 export function agoText(date, now) {
   const a = new Date(date + 'T00:00:00'), b = new Date(now + 'T00:00:00'), days = Math.round((b - a) / 864e5);
@@ -50,7 +54,7 @@ export function newDraft(db, cur) {
   let pre = open.filter(({ x, c }) => (here && x.id === here.itemId) || (x.sittings && lastOn(c) >= addDays(t, -90)));
   if (!pre.length) pre = open.filter(({ x, c }) => c === oc[0] && CHECKUP.test(x.name)).slice(0, 1);
   const home = pre[0]?.c || open[0]?.c || oc[0];
-  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: home?.id || 'new', rx: '', remarks: '', notes: '', notesTouched: false, nextIn: '', nextReason: '', reasonTouched: false, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13,
+  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: home?.id || 'new', rx: '', remarks: '', next: null, nextIn: '', close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13,
     recs: pre.length ? pre.filter(({ c }) => c === home).map(({ x }) => recFromItem(db, x, cur.pid)) : [blankRec()] };
 }
 
