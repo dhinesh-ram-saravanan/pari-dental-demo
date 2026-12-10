@@ -13,7 +13,7 @@ const t = today();
 describe('KPIs', () => {
   it('match the seeded day', () => {
     const k = kpiNumbers(db);
-    expect(k).toMatchObject({ patientsToday: 7, seen: 3, waiting: 3, collectedToday: 800, paymentsToday: 1, avgChair: 22, timedVisits: 3, activeOrtho: 7, newPatients: 1, stockAlerts: 6 });
+    expect(k).toMatchObject({ patientsToday: 7, seen: 3, waiting: 3, collectedToday: 2500, paymentsToday: 1, avgChair: 22, timedVisits: 3, activeOrtho: 7, newPatients: 1, stockAlerts: 6 });
     expect(k.netMonth).toBe(k.collectedMonth - k.spentMonth);
     expect(kpis(db)).toHaveLength(10);
   });

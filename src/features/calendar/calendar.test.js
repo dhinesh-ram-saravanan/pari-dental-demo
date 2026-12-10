@@ -43,7 +43,7 @@ describe('call and confirm: one list of everyone reception must ring', () => {
   const kinds = () => callEntries(db).toCall.map((e) => e.kind);
   it('arrived lab work is on the call list first, and counted in the badge and the notice', () => {
     const { toCall } = callEntries(db), lab = toCall[0];
-    expect(lab).toMatchObject({ kind: 'lab', book: 'PFM crown 46 fixing' });
+    expect(lab).toMatchObject({ kind: 'lab', book: 'Teeth Replacement 46 fixing' });
     expect(lab.reason).toMatch(/has arrived, book the fixing/);
     expect(navCounts(db)['/calendar']).toBe(callsDue(db).length);
     expect(frontNotices(db).find((n) => n.k.startsWith('fu:')).text).toMatch(/1 lab work arrived/);
@@ -92,7 +92,7 @@ describe('call and confirm: one list of everyone reception must ring', () => {
   });
   it('treatment planned over two weeks ago and not done is chased, unless the patient is already coming', () => {
     const pid = 'p6', c = { id: 'cx', pid, title: 'Filling – 36', status: 'open', opened: addDays(t, -40), items: [
-      { id: 'x1', name: 'Composite filling', teeth: ['36'], done: false, plannedOn: addDays(t, -30) },
+      { id: 'x1', name: 'Teeth Filling', teeth: ['36'], done: false, plannedOn: addDays(t, -30) },
       { id: 'x2', name: 'Scaling', teeth: [], done: false, plannedOn: addDays(t, -3) }, // too recent
       { id: 'x3', name: 'RCT', teeth: ['46'], done: false, dropped: { on: t, reason: 'Extracted' } }] };
     db.cases.push(c);
@@ -102,8 +102,8 @@ describe('call and confirm: one list of everyone reception must ring', () => {
     const mine = () => [...callEntries(db).toCall, ...callEntries(db).called].filter((e) => e.pid === pid);
     const e = mine()[0];
     expect(mine()).toHaveLength(1);
-    expect(e).toMatchObject({ kind: 'plan', id: 'x1', book: 'Composite filling 36' });
-    expect(e.reason).toMatch(/^Composite filling 36 · advised \d\d\/\d\d\/\d\d$/);
+    expect(e).toMatchObject({ kind: 'plan', id: 'x1', book: 'Teeth Filling 36' });
+    expect(e.reason).toMatch(/^Teeth Filling 36 · advised \d\d\/\d\d\/\d\d$/);
     const plans = callEntries(db).toCall.filter((x) => x.kind === 'plan');
     expect(plans.map((x) => x.due)).toEqual([...plans.map((x) => x.due)].sort()); // oldest first
     expect(callsDue(db).some((x) => x.kind === 'plan')).toBe(false); // not counted on the menu badge

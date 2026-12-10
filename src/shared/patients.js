@@ -18,7 +18,7 @@ export const pendingPlan = (db, pid) => db.cases.filter((c) => c.status === 'ope
   }))
   .sort((a, b) => a.since.localeCompare(b.since));
 // "3 of 4 done" or, for braces, "month 11"
-export const caseProgress = (c) => (c.ortho ? 'month ' + Math.max(1, c.items.filter((x) => x.done && x.name === 'Monthly adjustment').length + 1) : `${c.items.filter((x) => x.done).length} of ${c.items.filter((x) => !x.dropped).length} done`);
+export const caseProgress = (c) => (c.ortho ? 'month ' + Math.max(1, c.items[0]?.sittings || 0) : `${c.items.filter((x) => x.done).length} of ${c.items.filter((x) => !x.dropped).length} done`);
 export const caseLine = (c) => `${c.title} · ${caseProgress(c)}`;
 export const treaters = (db) => db.staff.filter((s) => s.active && (s.role === 'Doctor' || s.role === 'Junior doctor'));
 export const itemText = (x) => x.name + (x.teeth?.length ? ' ' + x.teeth.join(',') : '') + (x.step ? ` (${x.step.toLowerCase()})` : '');

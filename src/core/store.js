@@ -15,7 +15,7 @@ const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 
 let full = false; // the last save did not fit in browser storage
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); full = false; } catch { full = true; } };
-const LAB = ['PFM crown', 'Zirconia crown', 'Removable partial denture', 'Complete denture', 'Clear aligners package', 'Removable appliance', 'Retainer'];
+const LAB = ['Teeth Replacement', 'Dental Implants'];
 // Data saved by an earlier version gets the fields added since.
 function upgrade(s) {
   if (!s.labOrders) { s.labOrders = []; s.services.forEach((x) => { if (LAB.includes(x.name)) x.lab = true; }); }
@@ -23,7 +23,7 @@ function upgrade(s) {
   s.logs ??= [];
   // lab items saved before each step was tracked: "waiting" meant the lab already had it
   s.labOrders.forEach((o) => { if (o.status === 'waiting') Object.assign(o, { status: 'picked', calledLabOn: o.measuredOn, pickedOn: o.measuredOn }); });
-  if (!s.clinic.tagline) Object.assign(s.clinic, { addr: 'No.10, Sembakkam Municipal Commercial Complex, 1st Floor Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm' });
+  if (!s.clinic.tagline) Object.assign(s.clinic, { addr: 'No.10, Corporation Commercial Complex, 1st Floor, Kamarajapuram, Chennai - 600073.', phone: '86878 88934', mobile: '98842 42784', tagline: 'For Happy and Healthy smile', doctorLine: 'Dr.M.Narasimman MDS', speciality: 'Prosthodontist & Implantologist', hours: 'Morning: 10.00am - 01.00pm | Evening: 04.30pm - 09.30pm | Sunday: 10.00am - 01.00pm' });
   if (s.clinic.rx) s.clinic.rx = s.clinic.rx.map((l) => RX_RENAMED[l] ?? l); // old default prescription lines → new ones; the doctor's own lines are kept
   return s;
 }

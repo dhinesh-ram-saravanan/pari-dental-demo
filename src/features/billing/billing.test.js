@@ -35,26 +35,26 @@ describe('balance and part payments', () => {
 });
 
 describe('price approval trigger', () => {
-  const lines = (price) => [{ name: 'Composite filling', teeth: [], price }];
+  const lines = (price) => [{ name: 'Teeth Filling', teeth: [], price }];
   it('raises one approval when the price differs from the list', () => {
-    expect(priceApprovals(db, lines(1200), 'p1', t)).toEqual([]);
-    const a = priceApprovals(db, lines(1000), 'p1', t);
+    expect(priceApprovals(db, lines(1000), 'p1', t)).toEqual([]);
+    const a = priceApprovals(db, lines(800), 'p1', t);
     expect(a).toHaveLength(1);
-    expect(a[0]).toMatchObject({ name: 'Composite filling', old: 1200, price: 1000, status: 'pending' });
+    expect(a[0]).toMatchObject({ name: 'Teeth Filling', old: 1000, price: 800, status: 'pending' });
   });
   it('does not duplicate a pending approval or flag unknown services', () => {
-    expect(priceApprovals(db, [{ name: 'Scaling & polishing', teeth: [], price: 900 }], 'p1', t)).toEqual([]); // seed already has one pending
-    expect(priceApprovals(db, [...lines(1000), ...lines(900)], 'p1', t)).toHaveLength(1);
+    expect(priceApprovals(db, [{ name: 'Teeth Cleaning', teeth: [], price: 900 }], 'p1', t)).toEqual([]); // seed already has one pending
+    expect(priceApprovals(db, [...lines(800), ...lines(900)], 'p1', t)).toHaveLength(1);
     expect(priceApprovals(db, [{ name: 'Something new', teeth: [], price: 5 }], 'p1', t)).toEqual([]);
   });
   it('approving makes it the default; keeping leaves the list price', () => {
     const [a] = db.approvals, svc = db.services.find((s) => s.id === a.svcId);
     const name = db.patients.find((p) => p.id === a.pid).name;
-    expect(decideApproval(db, a.id, false).msg).toBe(`Scaling & polishing stays at ₹1,200 (${name} was charged ₹1,500)`);
-    expect(svc.price).toBe(1200);
+    expect(decideApproval(db, a.id, false).msg).toBe(`Teeth Cleaning stays at ₹1,000 (${name} was charged ₹1,200)`);
+    expect(svc.price).toBe(1000);
     a.status = 'pending';
-    expect(decideApproval(db, a.id, true).msg).toBe(`Scaling & polishing is now ₹1,500 (as charged to ${name})`);
-    expect(svc.price).toBe(1500);
+    expect(decideApproval(db, a.id, true).msg).toBe(`Teeth Cleaning is now ₹1,200 (as charged to ${name})`);
+    expect(svc.price).toBe(1200);
   });
   it('removing a payment names the patient', () => {
     const owes = db.patients.find((p) => bal(db, p.id) > 0);

@@ -85,14 +85,15 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   await fresh(page, '/#/doctor', 'doctor');
   await page.getByLabel('Remarks for the register (optional)').fill('Sensitive to cold');
   await page.getByRole('button', { name: '1 week' }).click();
-  await expect(page.getByLabel('Clinical notes')).toHaveValue('Examined, advised.'); // from the chosen treatment
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
+  await expect(page.getByLabel('Clinical notes')).toHaveValue('Full mouth scaling and polishing done.'); // from the chosen treatment
   await page.reload();
   await expect(page.getByLabel('Remarks for the register (optional)')).toHaveValue('Sensitive to cold');
   await expect(page.getByRole('button', { name: '1 week' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('radio', { name: 'Ongoing' })).toHaveAttribute('aria-checked', 'true');
 
   await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Composite filling · ₹1,200' });
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Filling · ₹1,000' });
   await expect(page.getByLabel('Teeth for treatment 2')).toHaveValue('25'); // from the open plan
   await expect(page.getByText('Still planned')).toHaveCount(0);
 
@@ -109,7 +110,7 @@ test('doctor: the consultation survives a reload; allergy is flagged on prescrip
   await expect(toast(page)).toContainText('handed over');
   await setRole(page, 'Reception');
   await page.goto('/#/patients/p1');
-  await expect(page.locator('.tl')).toContainText('Examined, advised.');
+  await expect(page.locator('.tl')).toContainText('Full mouth scaling and polishing done.');
 });
 
 test('print layouts: record is two A4 sheets, register is one landscape page, receipt and prescription fit one page', async ({ page }) => {
@@ -133,7 +134,7 @@ test('print layouts: record is two A4 sheets, register is one landscape page, re
   await page.locator('li.fd', { hasText: 'Mohammed Irfan' }).getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Print receipt' }).click();
   await expect(page.locator('#print')).toContainText('RECEIPT');
-  await expect(page.locator('#print')).toContainText('₹800');
+  await expect(page.locator('#print')).toContainText('₹2,500');
   expect(await pages('receipt')).toBe(1);
 
   await fresh(page, '/#/reports', 'doctor');

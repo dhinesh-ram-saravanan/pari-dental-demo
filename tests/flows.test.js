@@ -80,15 +80,15 @@ describe('audit fixes', () => {
     expect(removeFromQueue(db, cur.id).ok).toBe(true);
     expect(tq(db).some((q) => q.id === cur.id)).toBe(false);
     const next = nextWaiting(db); sendIn(db, next.id);
-    handOver(db, { pid: next.pid, caseId: 'new', recs: [{ svcId: '', name: 'RCT – molar', teeth: '36', price: '' }], nextIn: '7', nextReason: 'PFM crown', close: false, notes: 'Access opening done.' });
+    handOver(db, { pid: next.pid, caseId: 'new', recs: [{ svcId: '', name: 'Root Canal Treatment', teeth: '36', price: '' }], nextIn: '7', nextReason: 'Teeth Replacement', close: false, notes: 'Access opening done.' });
     expect(db.cases.at(-1).status).toBe('open');
     expect(db.visits.at(-1).notes).toBe('Access opening done.');
   });
   it('choosing a planned treatment from the list ticks the plan instead of duplicating it', () => {
-    const cur = curQ(db), c = db.cases.find((x) => x.pid === cur.pid && x.title === 'Sensitivity – 25'), n = c.items.length;
-    handOver(db, { pid: cur.pid, caseId: c.id, recs: [{ svcId: '', name: 'Composite filling', teeth: '25', price: '1200', planItemId: null }], close: false });
+    const cur = curQ(db), c = db.cases.find((x) => x.pid === cur.pid && x.title === 'Teeth Filling – 25'), n = c.items.length;
+    handOver(db, { pid: cur.pid, caseId: c.id, recs: [{ svcId: '', name: 'Teeth Filling', teeth: '25', price: '1000', planItemId: null }], close: false });
     expect(c.items.length).toBe(n);
-    expect(c.items.find((x) => x.name === 'Composite filling').done).toBe(true);
+    expect(c.items.find((x) => x.name === 'Teeth Filling').done).toBe(true);
   });
   it('milk teeth are accepted', () => {
     const cur = curQ(db);
@@ -119,30 +119,30 @@ describe('audit fixes', () => {
 });
 
 describe('corrections from the clinic', () => {
-  const rct = () => db.services.find((s) => s.name === 'RCT – molar');
+  const rct = () => db.services.find((s) => s.name === 'Root Canal Treatment');
   const visit = (pid, recs, caseId = 'new') => { addToQueue(db, pid, 'Walk-in'); sendIn(db, tq(db).find((q) => q.pid === pid && q.status === 'waiting').id); return handOver(db, { pid, caseId, recs, close: false }); };
   it('a treatment charged once runs over several sittings, numbered automatically', () => {
     const cur = curQ(db); handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: 'Consultation', teeth: '', price: '200' }] });
-    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '5000', when: 'sitting' }]);
+    visit('p5', [{ svcId: rct().id, name: 'Root Canal Treatment', teeth: '36', price: '5000', when: 'sitting' }]);
     const c = db.cases.at(-1), it = c.items[0], v1 = db.visits.at(-1);
     expect(v1.services[0]).toMatchObject({ step: 'Sitting 1', price: 5000 });
     expect([it.done, it.sittings, c.status]).toEqual([false, 1, 'open']);
     expect(db.charts.p5?.['36']).toBeUndefined();
     checkout(db, { ...coInit(db, tq(db).find((q) => q.pid === 'p5').id), paid: '5000' });
     const owed = bal(db, 'p5');
-    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '0', when: 'sitting', planItemId: it.id }], c.id);
+    visit('p5', [{ svcId: rct().id, name: 'Root Canal Treatment', teeth: '36', price: '0', when: 'sitting', planItemId: it.id }], c.id);
     expect(db.visits.at(-1).services[0]).toMatchObject({ step: 'Sitting 2', price: 0 });
     expect(it.price).toBe(5000); // the plan keeps the real price
     expect(priceApprovals(db, db.visits.at(-1).services, 'p5', t)).toEqual([]);
     checkout(db, { ...coInit(db, tq(db).find((q) => q.pid === 'p5' && q.status === 'checkout').id), paid: '0' });
-    visit('p5', [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '0', when: 'done', planItemId: it.id }], c.id);
+    visit('p5', [{ svcId: rct().id, name: 'Root Canal Treatment', teeth: '36', price: '0', when: 'done', planItemId: it.id }], c.id);
     expect(db.visits.at(-1).services[0].step).toBe('Sitting 3, completed');
     expect([it.done, it.sittings, db.charts.p5['36']]).toEqual([true, 3, 'rct']);
     expect(bal(db, 'p5')).toBe(owed); // charged once
   });
   it('taking a sitting back restores the count', () => {
     const cur = curQ(db);
-    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: rct().id, name: 'RCT – molar', teeth: '36', price: '5000', when: 'sitting' }], close: false });
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: rct().id, name: 'Root Canal Treatment', teeth: '36', price: '5000', when: 'sitting' }], close: false });
     const back = takeBack(db, cur.id);
     expect(back.draft.recs[0].when).toBe('sitting');
     expect(db.cases.some((c) => c.pid === cur.pid && c.items.some((x) => x.sittings))).toBe(false);
@@ -154,10 +154,10 @@ describe('corrections from the clinic', () => {
     expect(labDue('2026-11-30', 1)).toBe('2026-12-01');
   });
   it('a measurement checkout books the fixing; an early arrival puts the patient on the call list until told', () => {
-    const crown = db.services.find((s) => s.name === 'PFM crown'), cur = curQ(db);
-    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' }], close: false });
+    const crown = db.services.find((s) => s.name === 'Teeth Replacement'), cur = curQ(db);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'Teeth Replacement', teeth: '36', price: '4000', when: 'measure' }], close: false });
     const co = coInit(db, cur.id);
-    expect(co).toMatchObject({ nextMode: 'book', date: labDue(t), reason: 'PFM crown 36 fixing' });
+    expect(co).toMatchObject({ nextMode: 'book', date: labDue(t), reason: 'Teeth Replacement 36 fixing' });
     checkout(db, { ...co, paid: '4000' });
     const o = labFor(db, cur.pid).at(-1);
     expect(o.expected).toBe(labDue(t));
@@ -171,7 +171,7 @@ describe('corrections from the clinic', () => {
     expect([...l.toCall, ...l.called].some((x) => x.pid === cur.pid)).toBe(false); // told, and already booked
     // fitted early: the slot that was held is freed
     addToQueue(db, cur.pid, 'Walk-in'); sendIn(db, tq(db).at(-1).id);
-    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'PFM crown', teeth: '36', price: '0', when: 'fit' }], close: true });
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: crown.id, name: 'Teeth Replacement', teeth: '36', price: '0', when: 'fit' }], close: true });
     expect(db.appointments.find((a) => a.id === e.apptId).status).toBe('cancelled');
   });
   it('a report can cover one visit or several', () => {
@@ -179,7 +179,7 @@ describe('corrections from the clinic', () => {
     expect(vs.length).toBeGreaterThan(2);
     expect(vs[0].date >= vs[1].date).toBe(true);
     const one = repDefaults(db, p, [vs.at(-1).id]), two = repDefaults(db, p, [vs.at(-1).id, vs.at(-2).id]);
-    expect(one.lines.map((l) => l.name).join()).toMatch(/Consultation/);
+    expect(one.lines.map((l) => l.name).join()).toMatch(/Teeth Cleaning/);
     expect(two.lines.length).toBeGreaterThan(one.lines.length);
     expect(repDefaults(db, p).lines).toEqual(repDefaults(db, p, []).lines);
   });
@@ -195,25 +195,25 @@ describe('audit fixes, round 2', () => {
   });
   it('only a booking for the fixing itself counts as the fixing', () => {
     const o = db.labOrders.find((x) => x.status === 'arrived');
-    bookAppt(db, o.pid, addDays(t, 20), '10:00', 'Scaling & polishing');
+    bookAppt(db, o.pid, addDays(t, 20), '10:00', 'Teeth Cleaning');
     expect(callEntries(db).toCall.some((e) => e.kind === 'lab' && e.id === o.id)).toBe(true); // still to be told
     bookAppt(db, o.pid, addDays(t, 21), '10:00', `${o.name} ${o.teeth.join(',')} fixing`);
     const l = callEntries(db);
     expect([...l.toCall, ...l.called].some((e) => e.id === o.id)).toBe(false);
   });
   it('a fixing visit also brings the treatment under way as its next sitting', () => {
-    const crown = db.services.find((s) => s.name === 'PFM crown'), rct = db.services.find((s) => s.name === 'RCT – molar'), cur = curQ(db);
+    const crown = db.services.find((s) => s.name === 'Teeth Replacement'), rct = db.services.find((s) => s.name === 'Root Canal Treatment'), cur = curQ(db);
     handOver(db, { pid: cur.pid, caseId: 'new', recs: [
       { svcId: '', name: 'Consultation', teeth: '', price: '200' },
-      { svcId: crown.id, name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' },
-      { svcId: rct.id, name: 'RCT – molar', teeth: '46', price: '5000', when: 'sitting' }], close: false });
+      { svcId: crown.id, name: 'Teeth Replacement', teeth: '36', price: '4000', when: 'measure' },
+      { svcId: rct.id, name: 'Root Canal Treatment', teeth: '46', price: '5000', when: 'sitting' }], close: false });
     const c = db.cases.at(-1);
-    expect(c.title).toBe('PFM crown – 36'); // named after the main treatment, not "Consultation"
+    expect(c.title).toBe('Teeth Replacement – 36'); // named after the main treatment, not "Consultation"
     checkout(db, { ...coInit(db, cur.id), paid: '0', nextMode: 'none' });
     markArrived(db, labFor(db, cur.pid)[0].id);
-    expect(todayRows(db).find((r) => r.pid === cur.pid).reason).toMatch(/Consultation, PFM crown 36 \(measurement taken\), RCT – molar 46 \(sitting 1\)/);
+    expect(todayRows(db).find((r) => r.pid === cur.pid).reason).toMatch(/Consultation, Teeth Replacement 36 \(measurement taken\), Root Canal Treatment 46 \(sitting 1\)/);
     addToQueue(db, cur.pid, 'Walk-in');
-    expect(todayRows(db).find((r) => r.pid === cur.pid && r.st === 'waiting').reason).toBe('PFM crown 36 fixing');
+    expect(todayRows(db).find((r) => r.pid === cur.pid && r.st === 'waiting').reason).toBe('Teeth Replacement 36 fixing');
   });
   it('the tablet tells someone already checked in, and 0091 numbers are cleaned', () => {
     expect(addToQueue(db, 'p1', 'Tablet').ok).toBe(false);
@@ -289,7 +289,7 @@ describe('the visit flow', () => {
   it('hand over: blank price waits for reception, typed "Other" becomes a service, chart is marked', () => {
     const cur = curQ(db), n = db.services.length;
     expect(handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: '', teeth: '', price: '' }] }).ok).toBe(false);
-    const r = handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: db.services.find((s) => s.name === 'Composite filling').id, name: 'Composite filling', teeth: '25', price: '' }, { svcId: 'other', name: 'Desensitising varnish', teeth: '', price: '300' }], rx: 'x', nextIn: '7', nextReason: 'Review', close: null, remarks: 'ok' });
+    const r = handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: db.services.find((s) => s.name === 'Teeth Filling').id, name: 'Teeth Filling', teeth: '25', price: '' }, { svcId: 'other', name: 'Desensitising varnish', teeth: '', price: '300' }], rx: 'x', nextIn: '7', nextReason: 'Review', close: null, remarks: 'ok' });
     expect(r.ok).toBe(true);
     const q = db.queue.find((x) => x.id === cur.id), v = db.visits.find((x) => x.id === q.visitId);
     expect(q.status).toBe('checkout');
@@ -328,8 +328,8 @@ describe('the visit flow', () => {
 describe('treatment still to do', () => {
   it('lists open, not-done, not-dropped items with the date planned, oldest first', () => {
     const db = { cases: [
-      { id: 'a', pid: 'p1', status: 'open', opened: '2025-12-08', title: 'Filling – 36', items: [{ id: 'x1', name: 'Composite filling', teeth: ['36'], done: false }, { id: 'x2', name: 'Consultation', teeth: [], done: true }] },
-      { id: 'b', pid: 'p1', status: 'open', opened: '2026-11-01', title: 'RCT – 46', items: [{ id: 'y1', name: 'RCT – molar', teeth: ['46'], done: false, plannedOn: '2026-11-02' }, { id: 'y2', name: 'PFM crown', teeth: ['46'], done: false, dropped: { on: '2026-11-05', reason: 'not needed' } }] },
+      { id: 'a', pid: 'p1', status: 'open', opened: '2025-12-08', title: 'Filling – 36', items: [{ id: 'x1', name: 'Teeth Filling', teeth: ['36'], done: false }, { id: 'x2', name: 'Consultation', teeth: [], done: true }] },
+      { id: 'b', pid: 'p1', status: 'open', opened: '2026-11-01', title: 'RCT – 46', items: [{ id: 'y1', name: 'Root Canal Treatment', teeth: ['46'], done: false, plannedOn: '2026-11-02' }, { id: 'y2', name: 'Teeth Replacement', teeth: ['46'], done: false, dropped: { on: '2026-11-05', reason: 'not needed' } }] },
       { id: 'c', pid: 'p2', status: 'closed', opened: '2025-01-01', title: 'x', items: [{ id: 'z', name: 'Scaling', teeth: [], done: false }] },
       { id: 'd', pid: 'p3', status: 'open', ortho: true, opened: '2025-01-01', title: 'Braces', items: [{ id: 'o', name: 'Monthly adjustment', teeth: [], done: false }] },
     ] };
@@ -346,10 +346,10 @@ describe('stock used by treatments', () => {
   it('hand-over takes the stock, sittings and fixings too; take-back puts it back', () => {
     const lig = () => invQty(db.inventory.find((i) => i.name.startsWith('Lignocaine'))), before = lig(), cur = curQ(db);
     const c = db.cases.find((x) => x.pid === cur.pid && x.status === 'open');
-    expect(handOver(db, { pid: cur.pid, caseId: c.id, recs: [{ svcId: '', name: 'Composite filling', teeth: '25', price: '1200', when: 'done' }, { svcId: '', name: 'RCT – molar', teeth: '26', price: '', when: 'sitting' }], close: false }).ok).toBe(true);
+    expect(handOver(db, { pid: cur.pid, caseId: c.id, recs: [{ svcId: '', name: 'Teeth Filling', teeth: '25', price: '1000', when: 'done' }, { svcId: '', name: 'Root Canal Treatment', teeth: '26', price: '', when: 'sitting' }], close: false }).ok).toBe(true);
     const v = db.visits.at(-1);
-    expect(v.stockUsed.length).toBe(3); // composite filling: lignocaine + composite; RCT sitting: lignocaine × 2
-    expect(lig()).toBe(before - 3);
+    expect(v.stockUsed.length).toBe(3); // filling: lignocaine + composite; root canal sitting: lignocaine
+    expect(lig()).toBe(before - 2);
     expect(takeBack(db, cur.id).ok).toBe(true);
     expect(lig()).toBe(before);
   });

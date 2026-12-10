@@ -46,8 +46,8 @@ test('every patient name in reception’s lists opens the patient card, which cl
   await page.keyboard.press('Escape');
   // Lab work
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await page.getByRole('button', { name: 'Show Ashok Rajan’s card' }).click();
-  await expect(card(page, 'Ashok Rajan')).toContainText('PFM crown');
+  await page.getByRole('button', { name: 'Show Kavitha Ramesh’s card' }).click();
+  await expect(card(page, 'Kavitha Ramesh')).toContainText('Teeth Replacement');
   await page.mouse.click(5, 5); // click outside closes it
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

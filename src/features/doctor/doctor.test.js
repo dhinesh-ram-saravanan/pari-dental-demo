@@ -75,7 +75,7 @@ describe('acceptance-test fixes (doctor)', () => {
   const svc = (n) => db.services.find((s) => s.name === n);
   // the patient in the chair was told a year ago to get 36 filled, and never came
   const oldPlan = () => {
-    const f = svc('Composite filling'), c = { id: 'cold', pid: cur.pid, cat: 'g', title: 'Composite filling – 36', status: 'open', opened: addDays(today(), -365), sittings: 1,
+    const f = svc('Teeth Filling'), c = { id: 'cold', pid: cur.pid, cat: 'g', title: 'Teeth Filling – 36', status: 'open', opened: addDays(today(), -365), sittings: 1,
       items: [{ id: 'iold', name: f.name, svcId: f.id, teeth: ['36'], price: f.price, done: false, plannedOn: addDays(today(), -365) }] };
     db.cases = db.cases.filter((x) => x.pid !== cur.pid); db.cases.push(c); return c;
   };
@@ -90,25 +90,25 @@ describe('acceptance-test fixes (doctor)', () => {
     expect(d.caseId).toBe('cold'); // the plan it belongs to is still chosen, for when the doctor taps it
     expect(noteFor(db, d.recs[0])).toBe('');
     const p = pendingPlan(db, cur.pid);
-    expect(p.map((x) => [x.name, x.since])).toEqual([['Composite filling', addDays(today(), -365)]]);
+    expect(p.map((x) => [x.name, x.since])).toEqual([['Teeth Filling', addDays(today(), -365)]]);
     expect(agoText(p[0].since, today())).toBe('12 months ago');
   });
 
   it('B1: still filled in: a planned check-up, a treatment already started (recent), and lab work that is back', () => {
-    const c = oldPlan(), rct = svc('RCT – molar'), con = svc('Consultation');
-    c.items.unshift({ id: 'icon', name: con.name, svcId: con.id, teeth: [], price: 200, done: false });
+    const c = oldPlan(), rct = svc('Root Canal Treatment');
+    c.items.unshift({ id: 'icon', name: 'Consultation', svcId: '', teeth: [], price: 200, done: false }); // a check-up planned by an older version of the app
     expect(newDraft(db, cur).recs.map((r) => [r.name, r.when, r.price])).toEqual([['Consultation', 'done', '200']]);
     c.items.push({ id: 'irct', name: rct.name, svcId: rct.id, teeth: ['46'], price: 5000, done: false, sittings: 1 });
     c.opened = addDays(today(), -20);
-    expect(newDraft(db, cur).recs.map((r) => [r.name, r.when, r.price])).toEqual([['RCT – molar', 'sitting', '0']]); // next sitting, not "completed"
+    expect(newDraft(db, cur).recs.map((r) => [r.name, r.when, r.price])).toEqual([['Root Canal Treatment', 'sitting', '0']]); // next sitting, not "completed"
     c.opened = addDays(today(), -120); // started 4 months ago: not filled in, only listed
     expect(newDraft(db, cur).recs.map((r) => r.name)).toEqual(['Consultation']);
   });
 
   it('B2: root canal starts as sitting 1 with a sitting note; the note follows the step', () => {
-    const rct = svc('RCT – molar');
+    const rct = svc('Root Canal Treatment');
     expect(stepFor(db, cur.pid, rct)).toBe('sitting');
-    expect(stepFor(db, cur.pid, svc('Composite filling'))).toBe('done');
+    expect(stepFor(db, cur.pid, svc('Teeth Filling'))).toBe('done');
     expect(noteFor(db, { svcId: rct.id, when: 'sitting' }, 1)).toBe('Access opening, BMP, dressing placed.');
     expect(noteFor(db, { svcId: rct.id, when: 'sitting' }, 1)).not.toMatch(/obturation/i);
     expect(noteFor(db, { svcId: rct.id, when: 'sitting' }, 2)).toBe('BMP, dressing changed.');
@@ -121,18 +121,18 @@ describe('acceptance-test fixes (doctor)', () => {
 
   it('B3: dropping a planned item keeps it with the reason, hides it, and the plan is renamed to what is done', () => {
     const c = oldPlan();
-    expect(dropItem(db, 'cold', 'iold', 'Not needed — RCT instead')).toMatchObject({ ok: true, msg: `Composite filling 36 dropped for ${name}: Not needed — RCT instead` });
+    expect(dropItem(db, 'cold', 'iold', 'Not needed — RCT instead')).toMatchObject({ ok: true, msg: `Teeth Filling 36 dropped for ${name}: Not needed — RCT instead` });
     expect(c.items[0].dropped).toEqual({ on: today(), reason: 'Not needed — RCT instead' });
     expect(pendingPlan(db, cur.pid)).toEqual([]);
     expect(c.status).toBe('open'); // patient is in the chair: this visit decides
     expect(dropItem(db, 'cold', 'iold', 'again').ok).toBe(false);
-    const r = handOver(db, { pid: cur.pid, caseId: 'cold', recs: [rec('RCT – molar', '46', 'sitting')], rx: '' });
+    const r = handOver(db, { pid: cur.pid, caseId: 'cold', recs: [rec('Root Canal Treatment', '46', 'sitting')], rx: '' });
     expect(r.ok).toBe(true);
-    expect(c.title).toBe('RCT – molar – 46');
-    expect(c.items.map((x) => x.name)).toEqual(['Composite filling', 'RCT – molar']); // history stays
+    expect(c.title).toBe('Root Canal Treatment – 46');
+    expect(c.items.map((x) => x.name)).toEqual(['Teeth Filling', 'Root Canal Treatment']); // history stays
     expect(c.items[1].plannedOn).toBe(today());
     takeBack(db, cur.id);
-    expect(c.title).toBe('Composite filling – 36');
+    expect(c.title).toBe('Teeth Filling – 36');
   });
 
   it('B3: dropping the last item of a plan when the patient is not here completes the plan', () => {
@@ -144,15 +144,15 @@ describe('acceptance-test fixes (doctor)', () => {
 
   it("B8: today's complaint from check-in is saved on the visit", () => {
     cur.complaint = 'Pain 36 since 3 days';
-    handOver(db, { pid: cur.pid, caseId: 'new', recs: [rec('Consultation', '', 'done')], rx: '' });
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [rec('Teeth Cleaning', '', 'done')], rx: '' });
     expect(db.visits.at(-1).complaint).toBe('Pain 36 since 3 days');
   });
 
   it('B10: next-visit reason is what was planned, not "Review"', () => {
-    expect(nextReasonFor([rec('Consultation', '', 'done'), rec('Composite filling', '36', 'later')], [], 'g')).toBe('Composite filling 36');
-    expect(nextReasonFor([rec('RCT – molar', '46', 'sitting')], [], 'g')).toBe('RCT – molar 46 (next sitting)');
-    expect(nextReasonFor([rec('Consultation', '', 'done')], [{ name: 'Extraction', teeth: ['48'] }], 'g')).toBe('Extraction 48');
-    expect(nextReasonFor([rec('Consultation', '', 'done')], [], 'g')).toBe('Review');
+    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done'), rec('Teeth Filling', '36', 'later')], [], 'g')).toBe('Teeth Filling 36');
+    expect(nextReasonFor([rec('Root Canal Treatment', '46', 'sitting')], [], 'g')).toBe('Root Canal Treatment 46 (next sitting)');
+    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done')], [{ name: 'Wisdom Teeth Removal', teeth: ['48'] }], 'g')).toBe('Wisdom Teeth Removal 48');
+    expect(nextReasonFor([rec('Teeth Cleaning', '', 'done')], [], 'g')).toBe('Review');
     expect(nextReasonFor([], [], 'o')).toBe('Monthly adjustment');
   });
 

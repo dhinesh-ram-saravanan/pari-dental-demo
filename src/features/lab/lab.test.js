@@ -16,9 +16,9 @@ beforeEach(() => { db = seed(); });
 const t = today();
 
 describe('lab work: measurement → waiting for supplier → arrived → fitted', () => {
-  const crown = () => db.services.find((s) => s.name === 'PFM crown');
+  const crown = () => db.services.find((s) => s.name === 'Teeth Replacement');
   const seePatient = (recs, extra = {}) => { const cur = curQ(db); const r = handOver(db, { pid: cur.pid, caseId: 'new', recs, close: false, ...extra }); return { cur, r }; };
-  const rec = (when, price = '4000') => ({ svcId: crown().id, name: 'PFM crown', teeth: '36', price, when });
+  const rec = (when, price = '4000') => ({ svcId: crown().id, name: 'Teeth Replacement', teeth: '36', price, when });
   it('the sample clinic has lab work in each stage, and reception is told', () => {
     expect(db.labOrders.map((o) => o.status).sort()).toEqual(['arrived', 'new', 'picked']);
     expect(labToSend(db)).toHaveLength(1);
@@ -27,13 +27,13 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     const texts = frontNotices(db).map((n) => n.text).join(' | ');
     expect(texts).toMatch(/Lab work arrived, call for fixing/);
     expect(texts).toMatch(/Lab work overdue from the supplier/);
-    expect(texts).toMatch(/Call the lab to collect: PFM crown/);
+    expect(texts).toMatch(/Call the lab to collect: Teeth Replacement/);
     expect(crown().lab).toBe(true);
   });
   it('recording "measurement taken" creates the lab item and keeps the plan open', () => {
     const { cur } = seePatient([rec('measure')]);
     const o = labFor(db, cur.pid).at(-1), v = db.visits.at(-1), c = db.cases.at(-1);
-    expect(o).toMatchObject({ status: 'new', name: 'PFM crown', teeth: ['36'], measuredOn: t, calledLabOn: '', pickedOn: '' });
+    expect(o).toMatchObject({ status: 'new', name: 'Teeth Replacement', teeth: ['36'], measuredOn: t, calledLabOn: '', pickedOn: '' });
     expect(o.expected > t).toBe(true);
     expect(v.services[0]).toMatchObject({ step: 'Measurement taken', price: 4000 });
     expect(c.status).toBe('open');
@@ -52,7 +52,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(labNotCollected(db).includes(o)).toBe(false); // told today: give them the day
     o.calledLabOn = addDays(t, -1);
     expect(labNotCollected(db).includes(o)).toBe(true);
-    expect(frontNotices(db).map((n) => n.text).join('|')).toMatch(/told but has not collected: PFM crown 36/);
+    expect(frontNotices(db).map((n) => n.text).join('|')).toMatch(/told but has not collected: .*Teeth Replacement 36 for/);
     advanceLab(db, o.id);
     expect(o).toMatchObject({ status: 'picked', pickedOn: t, expected: labDue(t) }); // 5 lab days from the pickup
     expect(trail()).toEqual(['Measured', 'Lab told', 'Picked up']);
@@ -69,7 +69,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
   });
   it('every lab message names the item as written and the patient, for the log', () => {
     const { cur } = seePatient([rec('measure')]);
-    const o = labFor(db, cur.pid).at(-1), who = `PFM crown 36 for ${db.patients.find((p) => p.id === cur.pid).name}`;
+    const o = labFor(db, cur.pid).at(-1), who = `Teeth Replacement 36 for ${db.patients.find((p) => p.id === cur.pid).name}`;
     expect(advanceLab(db, o.id).msg).toBe(`Lab told about ${who}. Mark it picked up when they collect it.`);
     expect(advanceLab(db, o.id).msg).toBe(`${who} picked up by the lab. Due back in 5 working days.`);
     expect(advanceLab(db, o.id).msg).toBe(`${who} is back. Tell the patient: they are on the call list.`);
@@ -91,7 +91,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(markArrived(db, o.id).ok).toBe(true);
     expect(markArrived(db, o.id).ok).toBe(false);
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // still in today's queue (at checkout)
-    bookAppt(db, cur.pid, addDays(t, 2), '09:00', 'PFM crown 36 fixing');
+    bookAppt(db, cur.pid, addDays(t, 2), '09:00', 'Teeth Replacement 36 fixing');
     expect(labToCall(db).some((x) => x.id === o.id)).toBe(false); // booked: nothing to chase
   });
   it('a fixing date that passed without the patient is flagged as missed, with how long it has waited', () => {
@@ -105,7 +105,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     markArrived(db, o.id);
     expect(labStatusLine(db, o)).toBe(`Back ${dm(t)} · patient not told yet`);
     o.arrivedOn = addDays(t, -18);
-    const appt = { id: 'ax', pid: cur.pid, date: addDays(t, -2), time: '10:00', reason: 'PFM crown 36 fixing', status: 'booked' };
+    const appt = { id: 'ax', pid: cur.pid, date: addDays(t, -2), time: '10:00', reason: 'Teeth Replacement 36 fixing', status: 'booked' };
     db.appointments.push({ ...appt, id: 'other', reason: 'Scaling', date: addDays(t, -1) }); // another booking does not count
     expect(missedFixing(db, o)).toBeUndefined();
     db.appointments.push(appt);
@@ -117,7 +117,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     appt.status = 'checked-in'; // they did come
     expect(missedFixing(db, o)).toBeUndefined();
     appt.status = 'booked';
-    const next = bookAppt(db, cur.pid, addDays(t, 3), '11:00', 'PFM crown 36 fixing'); // rebooked: no longer missed
+    const next = bookAppt(db, cur.pid, addDays(t, 3), '11:00', 'Teeth Replacement 36 fixing'); // rebooked: no longer missed
     expect(next.ok).toBe(true);
     expect(missedFixing(db, o)).toBeUndefined();
     expect(labStatusLine(db, o)).toBe(`Back ${dm(o.arrivedOn)} (18 days ago) · fixing booked ${dm(addDays(t, 3))}`);
@@ -143,7 +143,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(r.ok).toBe(true);
     const v = db.visits.at(-1), c = db.cases.at(-1);
     expect(v.services.map((s) => s.name)).toEqual(['Consultation']);
-    expect(c.items.map((x) => [x.name, x.done])).toEqual([['Consultation', true], ['PFM crown', false]]);
+    expect(c.items.map((x) => [x.name, x.done])).toEqual([['Consultation', true], ['Teeth Replacement', false]]);
     expect(labFor(db, cur.pid)).toEqual([]);
     expect(handOver(db, { pid: 'p2', caseId: 'new', recs: [rec('later')] }).ok).toBe(false);
   });
@@ -155,7 +155,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect({ cases: db.cases.length, visits: db.visits.length, lab: db.labOrders.length }).toEqual(before);
     expect(curQ(db).id).toBe(cur.id);
     expect(back.draft).toMatchObject({ rx: 'Paracetamol', remarks: 'r', caseId: 'new' });
-    expect(back.draft.recs[0]).toMatchObject({ name: 'PFM crown', teeth: '36', price: '4000', when: 'measure' });
+    expect(back.draft.recs[0]).toMatchObject({ name: 'Teeth Replacement', teeth: '36', price: '4000', when: 'measure' });
     expect(takeBack(db, cur.id).ok).toBe(false);
   });
   it('reception can reopen a saved checkout; the payment and booking are undone', () => {
@@ -182,13 +182,13 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(labItemErrors(db, { ...ok, expected: addDays(t, -5) }).expected).toBeTruthy();
     const visits = db.visits.length, due = bal(db, 'p5'), r = addLabItem(db, ok);
     expect(r.ok).toBe(true);
-    expect(labFor(db, 'p5').at(-1)).toMatchObject({ status: 'picked', name: 'PFM crown', teeth: ['46'], byHand: true });
+    expect(labFor(db, 'p5').at(-1)).toMatchObject({ status: 'picked', name: 'Teeth Replacement', teeth: ['46'], byHand: true });
     expect([db.visits.length, bal(db, 'p5')]).toEqual([visits, due]); // nothing is charged
     expect(addLabItem(db, ok).ok).toBe(false); // not twice
     markArrived(db, r.id);
     const cur = curQ(db); handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: '', name: 'Consultation', teeth: '', price: '200' }] });
     addToQueue(db, 'p5', 'Walk-in'); sendIn(db, tq(db).at(-1).id);
-    handOver(db, { pid: 'p5', caseId: 'new', recs: [{ svcId: crown().id, name: 'PFM crown', teeth: '46', price: '0', when: 'fit' }], close: true });
+    handOver(db, { pid: 'p5', caseId: 'new', recs: [{ svcId: crown().id, name: 'Teeth Replacement', teeth: '46', price: '0', when: 'fit' }], close: true });
     expect(db.labOrders.find((o) => o.id === r.id).status).toBe('fitted');
   });
   it('cancelling a lab item removes it from the lists', () => {

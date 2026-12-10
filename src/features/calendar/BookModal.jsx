@@ -48,7 +48,7 @@ export default function BookModal() {
           <Field label="Date" error={E.d}><input type="date" value={f.date} min={today()} onChange={(e) => setDate(e.target.value)} required /></Field>
           <Field label="Time"><select className="slots" value={f.time} onChange={(e) => set('time', e.target.value)}>{[...new Set([...slotsFor(f.date), ...(old && f.date === old.date ? [old.time] : [])])].sort().map((s) => { const who = s !== old?.time || f.date !== old?.date ? taken.get(s) : null; return <option key={s} value={s} disabled={!!who || past(s)}>{s}{who ? ` · ${who}` : past(s) ? ' · passed' : ''}</option>; })}</select></Field>
           <Field label="Reason"><input value={f.reason} list="dl-reason" placeholder="e.g. Review" onChange={(e) => set('reason', e.target.value)} /></Field>
-          <datalist id="dl-reason">{['Review', 'Consultation', ...db.services.filter((s) => s.active).map((s) => s.name)].map((x) => <option key={x} value={x} />)}</datalist>
+          <datalist id="dl-reason">{['Review', 'Consultation', ...db.services.filter((s) => s.active && !s.other).map((s) => s.name)].map((x) => <option key={x} value={x} />)}</datalist>
         </div>
         <button className="btn primary">{old ? 'Move booking' : 'Book'}</button>
       </form>

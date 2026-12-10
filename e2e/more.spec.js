@@ -184,6 +184,7 @@ test('Reception: QR code, notices, bookings (new patient, reschedule, cancel) an
 
 test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic settings and reset work', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
   await page.getByLabel('Teeth for treatment 1').fill('99');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('“99” is not a tooth number');
@@ -195,25 +196,25 @@ test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic sett
   await page.getByLabel('Treatment 2 name').fill('Desensitising varnish');
   await page.getByLabel('Price for treatment 2 (optional)').fill('300');
   await page.getByRole('button', { name: 'Case sheet' }).click();
-  await expect(page.getByRole('dialog', { name: 'Mrs. Lakshmi Ramesh' })).toContainText('Not done yet: Composite filling 25');
+  await expect(page.getByRole('dialog', { name: 'Mrs. Lakshmi Ramesh' })).toContainText('Not done yet: Teeth Filling 25');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over to reception');
 
   await page.getByRole('link', { name: 'Clinic' }).click();
-  await expect(page.locator('.li', { hasText: 'Desensitising varnish' })).toContainText('added in treatment');
+  await expect(page.locator('.li').filter({ has: page.getByLabel('Name of Desensitising varnish', { exact: true }) })).toContainText('added in treatment');
   await page.getByLabel('New service name').fill('Night guard');
   await page.getByLabel('Price', { exact: true }).fill('2500');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.locator('.li', { hasText: 'Night guard' })).toBeVisible();
+  await expect(page.locator('.li').filter({ has: page.getByLabel('Name of Night guard', { exact: true }) })).toBeVisible();
   await page.getByRole('switch', { name: 'Night guard is offered' }).click();
   await expect(toast(page)).toContainText('Night guard is hidden from the list');
   await axe(page);
 
   await page.getByRole('radio', { name: /Approvals/ }).click();
-  await page.getByRole('button', { name: 'Keep ₹1,200' }).click();
+  await page.getByRole('button', { name: 'Keep ₹1,000' }).click();
   await expect(page.getByText('Nothing to approve.')).toBeVisible();
-  await expect(page.locator('.row-item', { hasText: 'Scaling & polishing' })).toContainText('Kept old');
+  await expect(page.locator('.row-item', { hasText: 'Teeth Cleaning' })).toContainText('Kept old');
 
   await page.getByRole('radio', { name: 'Expenses' }).click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -234,7 +235,7 @@ test('Doctor: tooth numbers are checked, a typed treatment is saved, clinic sett
   await page.getByRole('button', { name: 'Yes, remove everything' }).click();
   await expect(page.getByRole('heading', { name: 'Mrs. Lakshmi Ramesh' })).toBeVisible(); // back to the sample day
   await page.getByRole('link', { name: 'Clinic' }).click();
-  await expect(page.locator('.li', { hasText: 'Night guard' })).toHaveCount(0);
+  await expect(page.locator('.li').filter({ has: page.getByLabel('Name of Night guard', { exact: true }) })).toHaveCount(0);
 
   // Role switch keeps each role's menu.
   await setRole(page, 'Reception');

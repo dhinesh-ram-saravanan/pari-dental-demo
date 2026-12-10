@@ -88,12 +88,11 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await page.getByRole('button', { name: 'Decay' }).click();
     await expect(page.getByRole('button', { name: 'Tooth 24, Decay' })).toBeVisible();
 
-    await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Consultation'); // next planned item is prefilled
-    await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('200');
-    await page.getByRole('button', { name: '+ Add treatment' }).click();
-    await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Composite filling · ₹1,200' });
-    await page.getByLabel('Teeth for treatment 2').fill('25');
-    await page.getByLabel('Price for treatment 2 (optional)').fill(''); // blank: reception enters it
+    await page.getByRole('button', { name: 'Teeth Filling 25', exact: true }).click(); // the plan made months ago, tapped from "Not done yet"
+    await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Teeth Filling');
+    await expect(page.getByLabel('Teeth for treatment 1')).toHaveValue('25');
+    await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('1000');
+    await page.getByLabel('Price for treatment 1 (optional)').fill(''); // blank: reception enters it
     await page.getByLabel('Remarks for the register (optional)').fill('Sensitive to cold');
     await page.getByRole('button', { name: '1 week' }).click();
     await page.getByText('Prescription', { exact: true }).click();
@@ -121,11 +120,11 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await expect(sheet).toContainText('enter price');
     await sheet.getByRole('button', { name: 'Save' }).click();
     await expect(toast(page)).toContainText('Enter the price for every treatment');
-    await sheet.getByLabel('Price for Composite filling').fill('1000'); // list price is 1,200 → approval
-    await expect(sheet.getByTestId('total-due')).toHaveText('₹1,200');
+    await sheet.getByLabel('Price for Teeth Filling').fill('800'); // list price is 1,000 → approval
+    await expect(sheet.getByTestId('total-due')).toHaveText('₹800');
     await sheet.getByLabel('Amount received').fill('500');
     await sheet.getByRole('button', { name: 'Cash' }).click();
-    await expect(sheet.getByTestId('carried')).toHaveText('₹700');
+    await expect(sheet.getByTestId('carried')).toHaveText('₹300');
     await expect(sheet).toContainText('in 1 week'); // the doctor's suggestion is shown
     await sheet.getByLabel('Time').selectOption('11:30');
     await expect(sheet.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/web\.whatsapp\.com\/send\?phone=91\d{10}&text=/); // desk PC: straight into the chat
@@ -133,7 +132,7 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await axe(page);
     await page.screenshot({ path: 'screenshots/desktop-checkout.png' });
     await sheet.getByRole('button', { name: 'Save' }).click();
-    await expect(toast(page)).toContainText(/Checkout: Lakshmi Ramesh paid .*balance ₹700/);
+    await expect(toast(page)).toContainText(/Checkout: Lakshmi Ramesh paid .*balance ₹300/);
     await expect(sheet).toHaveCount(0);
     await page.getByRole('button', { name: /Show finished/ }).click();
     await expect(page.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toContainText('₹500 paid');
@@ -142,9 +141,9 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await page.getByRole('button', { name: 'Patients' }).click();
     await page.getByRole('link', { name: 'Patient register' }).click();
     const reg = page.locator('table.reg tr', { hasText: 'Lakshmi Ramesh' });
-    await expect(reg).toContainText('Composite filling 25');
+    await expect(reg).toContainText('Teeth Filling 25');
     await expect(reg).toContainText('₹500');
-    await expect(reg).toContainText('₹700');
+    await expect(reg).toContainText('₹300');
     await expect(reg.getByLabel('Remarks for Lakshmi Ramesh')).toHaveValue('Sensitive to cold');
 
     // The next visit is in the calendar.
@@ -155,11 +154,11 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     // The doctor is asked about the changed price.
     await setRole(page, 'Doctor');
     await page.getByRole('link', { name: 'Overview' }).click();
-    const alert = page.locator('.notices li', { hasText: 'Composite filling' });
-    await expect(alert).toContainText('Reception charged ₹1,000 for Composite filling (Lakshmi Ramesh');
+    const alert = page.locator('.notices li', { hasText: 'Teeth Filling' });
+    await expect(alert).toContainText('Reception charged ₹800 for Teeth Filling (Lakshmi Ramesh');
     await alert.getByRole('button', { name: 'Approve' }).click();
-    await expect(toast(page)).toContainText('Composite filling is now ₹1,000');
-    await expect(page.locator('.kpi', { hasText: 'Collected today' })).toContainText('₹1,300');
+    await expect(toast(page)).toContainText('Teeth Filling is now ₹800');
+    await expect(page.locator('.kpi', { hasText: 'Collected today' })).toContainText('₹3,000');
   });
 });
 
@@ -296,6 +295,7 @@ test('9 · Two tabs: reception and doctor stay in sync', async ({ context, page:
   await doctor.addInitScript(() => { window.print = () => {}; });
   await doctor.goto('/#/doctor'); // opening on the doctor page starts the tab in the doctor role
   await expect(doctor.getByRole('heading', { name: 'Mrs. Lakshmi Ramesh' })).toBeVisible();
+  await doctor.getByRole('button', { name: 'Teeth Filling 25', exact: true }).click();
   await doctor.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(doctor.getByTestId('chair-status')).toContainText('Chair free');
 

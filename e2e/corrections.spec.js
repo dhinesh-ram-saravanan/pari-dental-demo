@@ -37,17 +37,16 @@ test('doctor: sittings carry on by themselves, and pressing a wrongly marked too
   await expect(page.getByRole('button', { name: 'Tooth 16, Crown' })).toBeVisible();
 
   // sitting 1 today, charged in full
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'RCT – molar · ₹5,000' });
-  await page.getByLabel('Teeth for treatment 2').fill('36');
-  await page.getByLabel('Step for treatment 2').selectOption({ label: 'Sitting 1 today, more sittings needed' });
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Root Canal Treatment · ₹4,000' });
+  await page.getByLabel('Teeth for treatment 1').fill('36');
+  await page.getByLabel('Step for treatment 1').selectOption({ label: 'Sitting 1 today, more sittings needed' });
   await expect(page.getByRole('radio', { name: 'Ongoing' })).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('RCT – molar · 36 · sitting 1');
-  await expect(sheet.getByTestId('total-due')).toHaveText('₹5,200');
+  await expect(sheet).toContainText('Root Canal Treatment · 36 · sitting 1');
+  await expect(sheet.getByTestId('total-due')).toHaveText('₹4,000');
   await sheet.getByRole('button', { name: 'Full' }).click();
   await sheet.getByRole('button', { name: 'Not needed' }).click();
   await sheet.getByRole('button', { name: 'Save' }).click();
@@ -58,7 +57,7 @@ test('doctor: sittings carry on by themselves, and pressing a wrongly marked too
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
-  await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('RCT – molar'); // picked up by itself
+  await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Root Canal Treatment'); // picked up by itself
   const step = page.getByLabel('Step for treatment 1');
   await expect(step).toHaveValue('sitting');
   await expect(step.locator('option:checked')).toHaveText('Sitting 2 today, more sittings needed');
@@ -67,8 +66,8 @@ test('doctor: sittings carry on by themselves, and pressing a wrongly marked too
   await step.selectOption({ label: 'Sitting 2 today, treatment completed' });
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await page.goto('/#/patients/treatment');
-  await expect(page.locator('table.reg')).toContainText('RCT – molar 36 (sitting 1)');
-  await expect(page.locator('table.reg')).toContainText('RCT – molar 36 (sitting 2, completed)');
+  await expect(page.locator('table.reg')).toContainText('Root Canal Treatment 36 (sitting 1)');
+  await expect(page.locator('table.reg')).toContainText('Root Canal Treatment 36 (sitting 2, completed)');
 });
 
 test('reports: type to find the patient, pick one or several visit dates; letterhead and prescription pad print', async ({ page }) => {
@@ -79,11 +78,11 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await expect(preview.locator('img.sheetbg')).toHaveAttribute('src', '/letterhead.jpg'); // the clinic's own letterhead
   const pills = page.locator('.pills .ptog');
   expect(await pills.count()).toBeGreaterThan(2);
-  await pills.filter({ hasText: 'RCT – molar' }).click();
-  await expect(preview).toContainText('RCT – molar of 16');
-  await expect(preview).not.toContainText('PFM crown of 16');
-  await pills.filter({ hasText: 'PFM crown' }).click(); // several visits
-  await expect(preview).toContainText('PFM crown of 16');
+  await pills.filter({ hasText: 'Root Canal Treatment' }).click();
+  await expect(preview).toContainText('Root Canal Treatment of 16');
+  await expect(preview).not.toContainText('Teeth Replacement of 16');
+  await pills.filter({ hasText: 'Teeth Replacement' }).click(); // several visits
+  await expect(preview).toContainText('Teeth Replacement of 16');
   await expect(page.getByText('2 visits chosen.')).toBeVisible();
   await axe(page);
   await page.screenshot({ path: 'screenshots/desktop-report-letterhead.png', fullPage: true });
@@ -109,6 +108,7 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await expect(page.getByRole('combobox', { name: 'Patient' })).toHaveValue('p1');
   // reception can still print it at checkout
   await page.goto('/#/doctor');
+  await page.getByRole('button', { name: 'Teeth Filling 25', exact: true }).click();
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();

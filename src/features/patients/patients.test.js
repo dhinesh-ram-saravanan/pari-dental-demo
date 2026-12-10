@@ -135,7 +135,7 @@ describe('Case sheet: the visit timeline', () => {
   it('plans show done, not done (with the date advised) and dropped (with the reason); not-done items lead', () => {
     const c = db.cases.find((x) => !x.ortho && x.items.length >= 2);
     c.status = 'open';
-    Object.assign(c.items[0], { name: 'Composite filling', done: false, plannedOn: '2025-12-08' });
+    Object.assign(c.items[0], { name: 'Teeth Filling', done: false, plannedOn: '2025-12-08' });
     Object.assign(c.items[1], { done: false, dropped: { on: '2026-01-05', reason: 'RCT instead' } });
     const st = caseStory(db, c.pid), plan = st.plans.find((x) => x.id === c.id);
     expect(plan.items[0]).toMatchObject({ state: 'todo', on: '2025-12-08' });
@@ -167,7 +167,7 @@ describe('Patient register filters', () => {
   });
   it('"Treatment still to do" lists each pending item with patient, tooth, date advised and last visit', () => {
     const c = db.cases.find((x) => !x.ortho && x.items.length);
-    c.status = 'open'; Object.assign(c.items[0], { name: 'Composite filling', done: false, plannedOn: '2025-12-08', teeth: ['36'] });
+    c.status = 'open'; Object.assign(c.items[0], { name: 'Teeth Filling', done: false, plannedOn: '2025-12-08', teeth: ['36'] });
     const t = pendingRows(db).find((x) => x.id === c.items[0].id);
     expect(t).toMatchObject({ since: '2025-12-08', teeth: ['36'], pid: c.pid, last: lastVisit(db, c.pid) });
     expect(t.p.id).toBe(c.pid);
@@ -179,8 +179,8 @@ describe('Patient register filters', () => {
     db.cases = db.cases.filter((c) => c.pid !== p.id); db.labOrders = db.labOrders.filter((o) => o.pid !== p.id);
     db.appointments.push({ id: 'ax', pid: p.id, date: D, time: '10:00', reason: '', status: 'booked' });
     expect(registerRows(db, D).find((r) => r.pid === p.id)).toMatchObject({ proc: p.complaint, planned: false });
-    db.appointments.at(-1).reason = 'Composite filling 36';
-    expect(registerRows(db, D).find((r) => r.pid === p.id)).toMatchObject({ proc: 'Composite filling 36', planned: true });
+    db.appointments.at(-1).reason = 'Teeth Filling 36';
+    expect(registerRows(db, D).find((r) => r.pid === p.id)).toMatchObject({ proc: 'Teeth Filling 36', planned: true });
   });
   it('the demo data registers every patient on or before their first visit', () => {
     db.patients.forEach((p) => db.visits.filter((v) => v.pid === p.id).forEach((v) => expect(p.created <= v.date).toBe(true)));
@@ -192,10 +192,10 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
     const p = db.patients[4];
     db.cases = db.cases.filter((c) => c.pid !== p.id); db.labOrders = db.labOrders.filter((o) => o.pid !== p.id);
     const it = (id, name, teeth, extra = {}) => ({ id, name, svcId: '', teeth, price: 1000, done: false, plannedOn: '2025-12-08', ...extra });
-    db.cases.push({ id: 'cx', pid: p.id, cat: 'g', title: 'RCT – molar – 36', status: 'open', opened: '2025-12-08', items: [
-      it('i1', 'Composite filling', ['25']), it('i2', 'RCT – molar', ['36'], { sittings: 1 }), it('i3', 'PFM crown', ['46'])] });
-    db.visits.push({ id: 'vs', pid: p.id, caseId: 'cx', date: '2026-12-08', services: [{ name: 'RCT – molar', teeth: ['36'], price: 5000, step: 'Sitting 1' }], notes: '', rx: '', total: 5000, stage: 'closed' });
-    db.labOrders.push({ id: 'lx', pid: p.id, svcId: '', name: 'PFM crown', teeth: ['46'], caseId: 'cx', itemId: 'i3', measuredOn: '2026-12-07', status: 'picked', lab: 'Precision Dental Lab', expected: '2026-12-14' });
+    db.cases.push({ id: 'cx', pid: p.id, cat: 'g', title: 'Root Canal Treatment – 36', status: 'open', opened: '2025-12-08', items: [
+      it('i1', 'Teeth Filling', ['25']), it('i2', 'Root Canal Treatment', ['36'], { sittings: 1 }), it('i3', 'Teeth Replacement', ['46'])] });
+    db.visits.push({ id: 'vs', pid: p.id, caseId: 'cx', date: '2026-12-08', services: [{ name: 'Root Canal Treatment', teeth: ['36'], price: 5000, step: 'Sitting 1' }], notes: '', rx: '', total: 5000, stage: 'closed' });
+    db.labOrders.push({ id: 'lx', pid: p.id, svcId: '', name: 'Teeth Replacement', teeth: ['46'], caseId: 'cx', itemId: 'i3', measuredOn: '2026-12-07', status: 'picked', lab: 'Precision Dental Lab', expected: '2026-12-14' });
     return p;
   };
   it('pendingPlan marks sittings started and work at the lab', () => {
@@ -208,10 +208,10 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
   it('pendingLabel: only "to do" is red; in progress and at the lab read calmly', () => {
     const by = Object.fromEntries(pendingPlan(db, setup().id).map((x) => [x.id, pendingLabel(db, x)]));
     expect(by.i1.tone).toBe('todo');
-    expect(by.i1.text).toMatch(/^Not done yet: Composite filling 25 — advised 8 Dec 2025 \(/);
-    expect(by.i2).toEqual({ tone: 'progress', text: 'In progress: RCT – molar 36 — sitting 1 done 8 Dec' });
+    expect(by.i1.text).toMatch(/^Not done yet: Teeth Filling 25 — advised 8 Dec 2025 \(/);
+    expect(by.i2).toEqual({ tone: 'progress', text: 'In progress: Root Canal Treatment 36 — sitting 1 done 8 Dec' });
     expect(by.i3.tone).toBe('lab');
-    expect(by.i3.text).toMatch(/^At the lab: PFM crown 46 — measured 07\/12 · at Precision Dental Lab · due back 14\/12/);
+    expect(by.i3.text).toMatch(/^At the lab: Teeth Replacement 46 — measured 07\/12 · at Precision Dental Lab · due back 14\/12/);
   });
   it('the register\'s "Treatment still to do" leaves out work at the lab, and the case sheet uses the labels', () => {
     const p = setup(), ids = pendingRows(db).filter((x) => x.pid === p.id).map((x) => x.id);
@@ -222,7 +222,7 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
   });
   it('the plan title is shown once: its line is only the progress', () => {
     const p = setup(), st = caseStory(db, p.id);
-    expect(st.plans[0]).toMatchObject({ title: 'RCT – molar – 36', line: '0 of 3 done' });
+    expect(st.plans[0]).toMatchObject({ title: 'Root Canal Treatment – 36', line: '0 of 3 done' });
     const o = db.cases.find((c) => c.ortho);
     expect(caseStory(db, o.pid).plans.find((c) => c.id === o.id).line).toMatch(/^month \d+$/);
   });

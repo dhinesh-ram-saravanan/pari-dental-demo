@@ -12,36 +12,36 @@ test('lab work arrives → reception is notified → call and confirm → fixing
   // told on the front desk, in the menu badge, and on the call list
   await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: /Show all/ }).click();
   const notice = page.locator('.notices li', { hasText: 'Lab work arrived, call for fixing' });
-  await expect(notice).toContainText('Ashok Rajan (PFM crown 46)');
+  await expect(notice).toContainText('Kavitha Ramesh (Teeth Replacement 46)');
   await notice.getByRole('button', { name: 'Call list' }).click();
   const toCall = page.getByTestId('to-call'), called = page.getByTestId('called');
   const first = toCall.locator('li').first();
   await expect(first).toHaveAttribute('data-kind', 'lab');
-  await expect(first).toContainText('PFM crown 46 has arrived, book the fixing');
+  await expect(first).toContainText('Teeth Replacement 46 has arrived, book the fixing');
   const due = await toCall.locator('li .tm:not(:has-text("/")), li .tm.lt').count();
   expect(due).toBeGreaterThan(0);
   const before = +(await badge(page, 'Appointments calendar').innerText());
 
   // call: WhatsApp text says it has arrived; marking as called moves it to the second list
   await first.getByRole('button', { name: /More actions/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'WhatsApp' })).toHaveAttribute('href', /pfm%20crown%2046%20has%20arrived/i);
+  await expect(page.getByRole('menuitem', { name: 'WhatsApp' })).toHaveAttribute('href', /teeth%20replacement%2046%20has%20arrived/i);
   await page.getByRole('menuitem', { name: 'Mark as called' }).click();
-  const mine = called.locator('li', { hasText: 'Ashok Rajan' });
+  const mine = called.locator('li', { hasText: 'Kavitha Ramesh' });
   await expect(mine).toContainText('called');
-  await expect(toCall).not.toContainText('Ashok Rajan');
+  await expect(toCall).not.toContainText('Kavitha Ramesh');
   await expect(badge(page, 'Appointments calendar')).toHaveText(String(before - 1));
 
   // confirm: book the fixing from the called list
   await mine.getByRole('button', { name: 'Book fixing' }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg.getByLabel('Reason')).toHaveValue('PFM crown 46 fixing');
+  await expect(dlg.getByLabel('Reason')).toHaveValue('Teeth Replacement 46 fixing');
   await dlg.getByLabel('Date').fill(day(2));
   await dlg.getByRole('button', { name: 'Book' }).click();
-  await expect(toast(page)).toContainText('Booked Ashok Rajan');
-  await expect(called).not.toContainText('Ashok Rajan');
-  await expect(toCall).not.toContainText('Ashok Rajan');
+  await expect(toast(page)).toContainText('Booked Kavitha Ramesh');
+  await expect(called).not.toContainText('Kavitha Ramesh');
+  await expect(toCall).not.toContainText('Kavitha Ramesh');
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Ashok Rajan' })).toContainText('Fixing booked');
+  await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Kavitha Ramesh' })).toContainText('Fixing booked');
   await page.getByRole('link', { name: /^Front desk/ }).click();
   await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: /Show all/ }).click();
   await expect(page.locator('.notices li', { hasText: 'Lab work arrived' })).toHaveCount(0);
@@ -49,18 +49,18 @@ test('lab work arrives → reception is notified → call and confirm → fixing
   // the booking is cancelled: he must not be forgotten
   await page.getByRole('link', { name: /^Appointments calendar/ }).click();
   await page.locator('.wkd').nth(2).click();
-  const booking = page.getByTestId('bookings').locator('li', { hasText: 'Ashok Rajan' });
+  const booking = page.getByTestId('bookings').locator('li', { hasText: 'Kavitha Ramesh' });
   page.once('dialog', (d) => d.accept());
   await booking.getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Cancel booking' }).click();
-  await expect(toCall.locator('li', { hasText: 'Ashok Rajan' })).toHaveAttribute('data-kind', 'lab');
+  await expect(toCall.locator('li', { hasText: 'Kavitha Ramesh' })).toHaveAttribute('data-kind', 'lab');
   await axe(page);
   await page.screenshot({ path: 'screenshots/desktop-call-list.png', fullPage: true });
 
   // the doctor is kept informed too
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
-  await expect(page.locator('.notices li', { hasText: 'Lab work arrived, reception is calling for fixing' })).toContainText('PFM crown 46 for Ashok Rajan');
+  await expect(page.locator('.notices li', { hasText: 'Lab work arrived, reception is calling for fixing' })).toContainText('Teeth Replacement 46 for Kavitha Ramesh');
 });
 
 test('a patient who misses a booking goes on the call list and can be rebooked', async ({ page }) => {

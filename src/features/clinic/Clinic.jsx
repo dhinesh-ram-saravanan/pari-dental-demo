@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EXP_CATS, MARKS } from '../../core/constants.js';
+import { EXP_CATS, MARKS, catKey, catName, svcCats } from '../../core/constants.js';
 import { fmtD, fmtS, inr, sum, today, uid } from '../../core/format.js';
 import { go, resetDb, run, setUi, toast, useDb } from '../../core/store.js';
 import { Head } from '../../shared/PatientBits.jsx';
@@ -44,16 +44,51 @@ function StockUsed({ db, s, edit, onClose }) {
 
 const stockText = (s) => (s.uses?.length ? `Uses ${s.uses.length} stock item${s.uses.length === 1 ? '' : 's'}` : 'No stock used');
 function Prices({ db }) {
-  const [f, setF] = useState({ name: '', price: '', cat: 'g' }), [stockFor, setStockFor] = useState(null);
+  const [f, setF] = useState({ name: '', price: '', cat: 'General' }), [stockFor, setStockFor] = useState(null), cats = svcCats(db.services);
   const edit = (id, patch, msg) => run((d) => { Object.assign(d.services.find((s) => s.id === id), patch); return { ok: true, msg }; });
-  const add = (e) => { e.preventDefault(); const name = f.name.trim(); if (!name || f.price === '') return toast('Enter the service name and price'); if (db.services.some((s) => s.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” is already in the list`); run((d) => { d.services.push({ id: 's' + uid(), cat: f.cat, name, price: +f.price, marks: '', note: '', active: true }); return { ok: true, msg: `Service added: ${name}, ${inr(+f.price)} (${f.cat === 'o' ? 'Orthodontics' : 'General'})` }; }); setF({ name: '', price: '', cat: f.cat }); };
+  const taken = (name, id) => db.services.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase());
+  // a new name follows the service into open plans, lab work and pending price changes; past visits keep the name they had
+  const rename = (s, el) => {
+    const n = el.value.trim();
+    if (!n || n === s.name) { el.value = s.name; return; }
+    if (taken(n, s.id)) { el.value = s.name; return toast(`“${n}” is already in the list`); }
+    run((d) => {
+      d.services.find((x) => x.id === s.id).name = n;
+      d.cases.forEach((c) => c.items.forEach((x) => { if (x.svcId === s.id && !x.done) x.name = n; }));
+      [...d.labOrders, ...d.approvals.filter((a) => a.status === 'pending')].forEach((x) => { if (x.svcId === s.id) x.name = n; });
+      return { ok: true, msg: `${s.name} renamed to ${n}` };
+    });
+  };
+  const setCat = (s, el) => { const c = catKey(el.value); if (!c) { el.value = catName(s.cat); return; } if (c !== s.cat) edit(s.id, { cat: c }, `${s.name} moved to ${catName(c)}`); };
+  const add = (e) => {
+    e.preventDefault(); const name = f.name.trim(), cat = catKey(f.cat) || 'g';
+    if (!name || f.price === '') return toast('Enter the service name and rate');
+    if (taken(name)) return toast(`“${name}” is already in the list`);
+    run((d) => { d.services.push({ id: 's' + uid(), cat, name, price: +f.price, marks: '', note: '', active: true }); return { ok: true, msg: `Service added: ${name}, ${inr(+f.price)} (${catName(cat)})` }; });
+    setF({ ...f, name: '', price: '' });
+  };
   return (
     <>
-      {['g', 'o'].map((c) => (
-        <div key={c}><div className="sec">{c === 'g' ? 'General' : 'Orthodontics'}</div>
-          <div className="list">{db.services.filter((s) => s.cat === c).map((s) => (
+      <p className="sm muted">The services on the prescription pad. Change a name, rate or category by typing over it.</p>
+      <datalist id="dl-svc-cat">{cats.map((c) => <option key={c} value={catName(c)} />)}</datalist>
+      {cats.filter((c) => db.services.some((s) => s.cat === c)).map((c) => (
+        <div key={c}><div className="sec">{catName(c)}</div>
+          <div className="list">{db.services.filter((s) => s.cat === c).map((s) => s.other ? (
             <div className="li price" key={s.id}>
-              <div>{s.name}{s.byDoctor && <span className="badge pri"> added in treatment</span>} <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fixing when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fixing'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button> <button type="button" className={'pill' + (s.uses?.length ? ' on' : '')} aria-label={`${stockText(s)}: ${s.name}`} onClick={() => setStockFor(s.id)}>{stockText(s)}</button></div>
+              <div><b>Other</b> <span className="sm muted">· the doctor or reception types the name each time</span></div><span /><span />
+              <Switch on={s.active} label="Other is offered" onChange={(v) => edit(s.id, { active: v }, 'Other' + (v ? ' is offered' : ' is hidden from the list'))} />
+            </div>
+          ) : (
+            <div className="li price" key={s.id}>
+              <div className="svc">
+                <input className="cellin svcname" aria-label={`Name of ${s.name}`} defaultValue={s.name} key={s.name} onBlur={(e) => rename(s, e.target)} />
+                <div className="svcmeta">
+                  <input className="cellin svccat" list="dl-svc-cat" aria-label={`Category of ${s.name}`} defaultValue={catName(s.cat)} key={s.cat} onBlur={(e) => setCat(s, e.target)} />
+                  {s.byDoctor && <span className="badge pri">added in treatment</span>}
+                  <button type="button" className={'pill lab' + (s.lab ? ' on' : '')} aria-pressed={!!s.lab} title="Made by an outside supplier: measurement first, fixing when it arrives" onClick={() => edit(s.id, { lab: !s.lab }, s.name + (s.lab ? ' no longer needs lab work' : ' is now lab work: measurement, then fixing'))}>{s.lab ? 'Lab work' : 'Not lab work'}</button>
+                  <button type="button" className={'pill' + (s.uses?.length ? ' on' : '')} aria-label={`${stockText(s)}: ${s.name}`} onClick={() => setStockFor(s.id)}>{stockText(s)}</button>
+                </div>
+              </div>
               <input type="number" min="0" defaultValue={s.price} key={s.price} aria-label={`Price of ${s.name}`} onBlur={(e) => { if (e.target.value === '' || !(+e.target.value >= 0)) { e.target.value = s.price; return; } if (+e.target.value !== s.price) edit(s.id, { price: +e.target.value }, `Price of ${s.name} changed from ${inr(s.price)} to ${inr(+e.target.value)}`); }} />
               <select aria-label={`${s.name} marks tooth as`} value={s.marks} onChange={(e) => edit(s.id, { marks: e.target.value }, e.target.value ? `${s.name} now marks the tooth chart as “${MARKS[e.target.value]}”` : `${s.name} no longer marks the tooth chart`)}><option value="">No chart mark</option>{Object.entries(MARKS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               <Switch on={s.active} label={`${s.name} is offered`} onChange={(v) => edit(s.id, { active: v }, s.name + (v ? ' is offered' : ' is hidden from the list'))} />
@@ -64,9 +99,10 @@ function Prices({ db }) {
       <form className="bar" style={{ marginTop: 14 }} onSubmit={add}>
         <input placeholder="New service" aria-label="New service name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <input type="number" min="0" placeholder="₹" aria-label="Price" style={{ flex: '0 0 110px', minWidth: 0 }} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
-        <select style={{ width: 'auto' }} aria-label="Type" value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })}><option value="g">General</option><option value="o">Ortho</option></select>
+        <input list="dl-svc-cat" placeholder="Category" aria-label="Category" style={{ flex: '0 0 170px', minWidth: 0 }} value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })} />
         <button className="btn primary">Add</button>
       </form>
+      <p className="sm muted">Choose a category, or type a new one.</p>
       {stockFor && <StockUsed db={db} s={db.services.find((x) => x.id === stockFor)} edit={edit} onClose={() => setStockFor(null)} />}
     </>
   );

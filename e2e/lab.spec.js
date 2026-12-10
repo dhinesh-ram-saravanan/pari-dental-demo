@@ -17,14 +17,13 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   // 1 · Doctor takes the measurement and hands over.
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Today' }).click();
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Zirconia crown · ₹10,000' });
-  await expect(page.getByLabel('Step for treatment 2')).toHaveValue('measure');
-  await page.getByLabel('Teeth for treatment 2').fill('36');
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement · ₹5,000' });
+  await expect(page.getByLabel('Step for treatment 1')).toHaveValue('measure');
+  await page.getByLabel('Teeth for treatment 1').fill('36');
   await expect(page.getByText('Reception books the fixing at checkout')).toBeVisible();
   await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 3', { exact: true }).selectOption({ label: 'Scaling & polishing · ₹1,200' });
-  await page.getByLabel('Step for treatment 3').selectOption('later');
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Teeth Cleaning · ₹1,000' });
+  await page.getByLabel('Step for treatment 2').selectOption('later');
   await expect(page.locator('.savebar')).toContainText('1 planned for later');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(toast(page)).toContainText('handed over');
@@ -36,19 +35,19 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await expect(sheet).toContainText('measurement taken');
   await expect(sheet).toContainText('book the fixing now');
   await expect(sheet.getByRole('button', { name: 'Book now' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(sheet.getByLabel('Reason')).toHaveValue('Zirconia crown 36 fixing');
+  await expect(sheet.getByLabel('Reason')).toHaveValue('Teeth Replacement 36 fixing');
   const lab5 = (() => { const d = new Date(); let n = 5; while (n) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d.toLocaleDateString('en-CA'); })();
   expect(await sheet.getByLabel('Date').inputValue()).toBe(lab5);
-  await expect(sheet).not.toContainText('Scaling');
-  await expect(sheet.getByTestId('total-due')).toHaveText('₹10,200');
+  await expect(sheet).not.toContainText('Teeth Cleaning');
+  await expect(sheet.getByTestId('total-due')).toHaveText('₹5,000');
   await sheet.getByLabel('Amount received').fill('4000');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(toast(page)).toContainText('balance ₹6,200');
+  await expect(toast(page)).toContainText('balance ₹1,000');
 
   // 3 · Reception is told to call the lab.
   await page.getByRole('region', { name: 'Needs attention' }).getByRole('button', { name: /Show all/ }).click();
   const notice = page.locator('.notices li', { hasText: 'Call the lab to collect' });
-  await expect(notice).toContainText('Zirconia crown 36 for Lakshmi Ramesh');
+  await expect(notice).toContainText('Teeth Replacement 36 for Lakshmi Ramesh');
   await notice.getByRole('button', { name: 'Lab work' }).click();
   const mine = page.locator('li.fd', { hasText: 'Lakshmi Ramesh' });
   await expect(send.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toHaveAttribute('data-lab', 'new');
@@ -111,11 +110,11 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
-  await expect(page.locator('.labnote.in')).toContainText('Zirconia crown 36 has arrived from the lab');
-  await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Zirconia crown');
+  await expect(page.locator('.labnote.in')).toContainText('Teeth Replacement 36 has arrived from the lab');
+  await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Teeth Replacement');
   await expect(page.getByLabel('Step for treatment 1')).toHaveValue('fit');
   await expect(page.getByLabel('Price for treatment 1 (optional)')).toHaveValue('0'); // already charged at the measurement
-  await expect(page.getByTestId('not-done')).toContainText('Scaling & polishing'); // the plan made last time, listed to tap (not filled in)
+  await expect(page.getByTestId('not-done')).toContainText('Teeth Cleaning'); // the plan made last time, listed to tap (not filled in)
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await expect(page.getByRole('button', { name: 'Tooth 36, Crown' })).toHaveCount(0); // chair is free now
   await page.goto('/#/calendar');
@@ -126,9 +125,9 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await page.goto('/#/patients/p1');
   await expect(page.locator('.tooth[title="Tooth 36, Crown"]')).toBeVisible();
 
-  // The supplier's charge is in this month's expenses; Zirconia crown is flagged as lab work in the price list.
+  // The supplier's charge is in this month's expenses; Teeth Replacement is flagged as lab work in the price list.
   await page.getByRole('link', { name: 'Clinic' }).click();
-  await expect(page.locator('.li', { hasText: 'Zirconia crown' }).getByRole('button', { name: 'Lab work' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.li').filter({ has: page.getByLabel('Name of Teeth Replacement', { exact: true }) }).getByRole('button', { name: 'Lab work' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('radio', { name: 'Expenses' }).click();
   await expect(page.locator('.li', { hasText: '· lab work' })).toContainText('₹1,800');
 });
@@ -141,17 +140,17 @@ test('reception adds a lab item by hand', async ({ page }) => {
   await expect(dlg.getByText('Choose the patient')).toBeVisible();
   await dlg.getByLabel('Find patient').fill('Fathima'); // one match picks her
   await expect(dlg.getByRole('combobox', { name: 'Patient' })).toHaveValue('p5');
-  await dlg.getByLabel('What is being made').selectOption({ label: 'Complete denture' });
-  await dlg.getByLabel('Teeth').fill('99');
+  await dlg.getByLabel('What is being made').selectOption({ label: 'Teeth Replacement' });
+  await dlg.getByLabel('Teeth', { exact: true }).fill('99');
   await dlg.getByRole('button', { name: 'Add to lab work' }).click();
   await expect(dlg.getByText('“99” is not a tooth number')).toBeVisible();
-  await dlg.getByLabel('Teeth').fill('');
+  await dlg.getByLabel('Teeth', { exact: true }).fill('');
   await expect(dlg.getByLabel('Supplier (lab)')).toHaveValue('Precision Dental Lab'); // last supplier used
   await axe(page);
   await dlg.getByRole('button', { name: 'Add to lab work' }).click();
-  await expect(toast(page)).toContainText('Complete denture added for Fathima Begum');
+  await expect(toast(page)).toContainText('Teeth Replacement added for Fathima Begum');
   const mine = page.getByTestId('lab-out').locator('li', { hasText: 'Fathima Begum' }); // the lab already has it
-  await expect(mine).toContainText('Complete denture');
+  await expect(mine).toContainText('Teeth Replacement');
   await expect(mine).toContainText('added at the desk');
   await mine.getByRole('button', { name: 'Received back' }).click();
   await expect(page.getByTestId('lab-arrived').locator('li', { hasText: 'Fathima Begum' }).getByRole('button', { name: 'Book fixing' })).toBeVisible();
@@ -160,11 +159,12 @@ test('reception adds a lab item by hand', async ({ page }) => {
 test('mistakes can be undone: the doctor takes a visit back, reception reopens a checkout', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
   await page.getByLabel('Remarks for the register (optional)').fill('first try');
+  await page.getByRole('button', { name: 'Teeth Filling 25', exact: true }).click(); // her planned filling, tapped from "Not done yet"
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await page.locator('p', { hasText: 'Lakshmi Ramesh' }).getByRole('button', { name: 'Take back to correct' }).click();
   await expect(toast(page)).toContainText('back in your chair');
   await expect(page.getByLabel('Remarks for the register (optional)')).toHaveValue('first try');
-  await expect(page.getByLabel('Treatment 1', { exact: true })).toContainText('Consultation');
+  await expect(page.getByLabel('Treatment 1', { exact: true }).locator('option:checked')).toContainText('Teeth Filling');
   await page.getByRole('radio', { name: 'Milk teeth' }).click(); // child chart
   await expect(page.getByRole('button', { name: 'Tooth 55', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tooth 18', exact: true })).toHaveCount(0);

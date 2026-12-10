@@ -33,3 +33,9 @@ export const DECL = 'I understand the need for these questions to be answered tr
 // Mutations. Each takes the (mutable) db and returns { ok, msg, ... } so the page can toast.
 
 export const GONE = { ok: false, msg: 'That was changed on another screen. Please check and try again.' };
+
+// Service categories: 'g' and 'o' are the built-in General and Orthodontics; any other category is stored as typed.
+export const SVC_CATS = { g: 'General', o: 'Orthodontics' };
+export const catName = (c) => SVC_CATS[c] || c;
+export const catKey = (text) => { const t = text.trim(), l = t.toLowerCase(); return l === 'general' ? 'g' : l === 'orthodontics' || l === 'ortho' ? 'o' : t; };
+export const svcCats = (services) => [...new Set(['g', 'o', ...services.map((s) => s.cat)])];

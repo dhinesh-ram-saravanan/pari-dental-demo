@@ -21,18 +21,18 @@ test('1 · the call list leaves out patients already booked or waiting today', a
 
 test('2 · an unrelated booking does not count as the lab fixing', async ({ page }) => {
   await fresh(page, '/#/calendar');
-  const lab = page.getByTestId('to-call').locator('li[data-kind=lab]', { hasText: 'Ashok Rajan' });
+  const lab = page.getByTestId('to-call').locator('li[data-kind=lab]', { hasText: 'Kavitha Ramesh' });
   await expect(lab).toBeVisible();
   await page.getByRole('button', { name: '+ Book appointment' }).click();
   const dlg = page.getByRole('dialog', { name: 'Book appointment' });
-  await dlg.getByLabel('Find patient').fill('Ashok');
+  await dlg.getByLabel('Find patient').fill('Kavitha');
   await dlg.getByLabel('Date').fill(weekday(20));
-  await dlg.getByLabel('Reason').fill('Scaling & polishing');
+  await dlg.getByLabel('Reason').fill('Teeth Cleaning');
   await dlg.getByRole('button', { name: 'Book' }).click();
-  await expect(toast(page)).toContainText('Booked Ashok Rajan');
+  await expect(toast(page)).toContainText('Booked Kavitha Ramesh');
   await expect(lab).toBeVisible(); // still has to be told the crown is in
   await page.getByRole('link', { name: /^Lab work/ }).click();
-  await expect(page.locator('li.fd', { hasText: 'Ashok Rajan' }).locator('.labtrail')).not.toContainText('Fixing booked');
+  await expect(page.locator('li.fd', { hasText: 'Kavitha Ramesh' }).locator('.labtrail')).not.toContainText('Fixing booked');
   await expect(page.locator('li.fd', { hasText: 'Prakash Anand' })).toHaveCount(0); // no hand-added item to be confused by in the sample
 });
 
@@ -52,23 +52,22 @@ test('3 · appointment times follow clinic hours: 10–1 and 4:30–9:30, Sunday
 
 test('4–6, 8 · a fixing visit brings the next sitting too; plan and Today row are named after the treatment', async ({ page }) => {
   await fresh(page, '/#/doctor', 'doctor');
+  await page.getByLabel('Treatment 1', { exact: true }).selectOption({ label: 'Teeth Replacement · ₹5,000' });
+  await page.getByLabel('Teeth for treatment 1').fill('36');
   await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Zirconia crown · ₹10,000' });
-  await page.getByLabel('Teeth for treatment 2').fill('36');
-  await page.getByRole('button', { name: '+ Add treatment' }).click();
-  await page.getByLabel('Treatment 3', { exact: true }).selectOption({ label: 'RCT – molar · ₹5,000' });
-  await page.getByLabel('Teeth for treatment 3').fill('46');
-  await page.getByLabel('Step for treatment 3').selectOption({ label: 'Sitting 1 today, more sittings needed' });
+  await page.getByLabel('Treatment 2', { exact: true }).selectOption({ label: 'Root Canal Treatment · ₹4,000' });
+  await page.getByLabel('Teeth for treatment 2').fill('46');
+  await page.getByLabel('Step for treatment 2').selectOption({ label: 'Sitting 1 today, more sittings needed' });
   await page.getByLabel('Treatment plan', { exact: true }).selectOption('new');
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   // 5 · not owed until reception charges it
   await page.getByRole('link', { name: 'Overview' }).click();
   const dues = await page.locator('.kpi', { hasText: 'Pending dues' }).locator('.kv').innerText();
   await setRole(page, 'Reception');
-  await expect(row(page, 'Lakshmi Ramesh')).toContainText('Zirconia crown 36 (measurement taken)'); // 8 · what was done
+  await expect(row(page, 'Lakshmi Ramesh')).toContainText('Teeth Replacement 36 (measurement taken)'); // 8 · what was done
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('Plan: ongoing, Zirconia crown – 36'); // 6 · not "Consultation"
+  await expect(sheet).toContainText('Plan: ongoing, Teeth Replacement – 36'); // 6 · not "Consultation"
   await sheet.getByLabel('Amount received').fill('0');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await setRole(page, 'Doctor');
@@ -84,13 +83,13 @@ test('4–6, 8 · a fixing visit brings the next sitting too; plan and Today row
   await page.getByRole('link', { name: /^Front desk/ }).click();
   await page.getByLabel('Find a patient').fill('Lakshmi');
   await page.getByTestId('search-results').getByRole('button', { name: 'Add to today' }).click();
-  await expect(row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' })).toContainText('Zirconia crown 36 fixing');
+  await expect(row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' })).toContainText('Teeth Replacement 36 fixing');
   await row(page, 'Lakshmi Ramesh').filter({ hasText: 'Waiting' }).getByRole('button', { name: /More actions/ }).click();
   await page.getByRole('menuitem', { name: 'Send in now' }).click();
   await setRole(page, 'Doctor');
   // 4 · both rows are there by themselves
   await expect(page.getByLabel('Step for treatment 1')).toHaveValue('fit');
-  await expect(page.getByLabel('Treatment 2', { exact: true }).locator('option:checked')).toContainText('RCT – molar');
+  await expect(page.getByLabel('Treatment 2', { exact: true }).locator('option:checked')).toContainText('Root Canal Treatment');
   await expect(page.getByLabel('Step for treatment 2')).toHaveValue('sitting');
   await expect(page.getByLabel('Step for treatment 2').locator('option:checked')).toHaveText('Sitting 2 today, more sittings needed');
   await expect(page.getByLabel('Price for treatment 2 (optional)')).toHaveValue('0');
@@ -134,7 +133,7 @@ test('11–13 · 0091 numbers, phone form without a covering message, receipt an
   // register print keeps "(planned)" for patients not seen yet
   await page.goto('/#/patients/treatment');
   await page.getByRole('button', { name: 'Print or save PDF' }).click();
-  await expect(page.locator('#print')).toContainText('Scaling (planned)');
+  await expect(page.locator('#print')).toContainText('Teeth Cleaning (planned)');
 });
 
 test('12 · on a phone, a failed Submit shows the errors in place, with no message box over the form', async ({ browser }) => {

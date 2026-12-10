@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MARKS, NEXTS, RX } from '../../core/constants.js';
+import { MARKS, NEXTS, RX, catName, svcCats } from '../../core/constants.js';
 import { fmtD, inr, sum, today } from '../../core/format.js';
 import { go, run, setUi, toast, update } from '../../core/store.js';
 import { FormCard, Head, VisitsList } from '../../shared/PatientBits.jsx';
@@ -46,7 +46,7 @@ export function Consult({ db, cur, d }) {
     const when = r.when === 'later' ? 'later' : plan?.sittings ? 'sitting' : stepFor(db, p.id, s);
     setRec(i, { svcId: v, planItemId: plan?.id || null, name: s ? s.name : '', when, teeth: r.teeth || (plan ? plan.teeth.join(', ') : ''), price: when === 'fit' || plan?.sittings ? '0' : plan?.price ? String(plan.price) : s ? (s.price ? String(s.price) : '') : r.price });
   };
-  const opts = (cat) => db.services.filter((x) => x.cat === cat && x.active).map((x) => <option key={x.id} value={x.id}>{x.name}{x.price ? ' · ' + inr(x.price) : ''}</option>);
+  const opts = (cat) => db.services.filter((x) => x.cat === cat && x.active && !x.other).map((x) => <option key={x.id} value={x.id}>{x.name}{x.price ? ' · ' + inr(x.price) : ''}</option>);
   // Marking keeps the teeth selected, so the same teeth can go straight into a treatment row.
   const mark = (m) => {
     const was = { ...(d.marked || {}) }; d.teeth.forEach((n) => { if (!(n in was)) was[n] = db.charts[p.id]?.[n] || ''; }); // remembered so a wrong mark can be undone
@@ -115,7 +115,7 @@ export function Consult({ db, cur, d }) {
           <div className="recrow" key={r.key}>
             <div>
               <select aria-label={`Treatment ${i + 1}`} value={r.svcId} onChange={(e) => pickSvc(i, e.target.value)}>
-                <option value="">Choose treatment…</option><optgroup label="General">{opts('g')}</optgroup><optgroup label="Orthodontics">{opts('o')}</optgroup><option value="other">Other (type it)</option>
+                <option value="">Choose treatment…</option>{svcCats(db.services).map((c) => <optgroup key={c} label={catName(c)}>{opts(c)}</optgroup>)}<option value="other">Other (type it)</option>
               </select>
               {r.svcId === 'other' && <input value={r.name} placeholder="Type the treatment" aria-label={`Treatment ${i + 1} name`} style={{ marginTop: 6 }} onChange={(e) => setRec(i, { name: e.target.value })} />}
               {r.name && <select className="stepsel" aria-label={`Step for treatment ${i + 1}`} value={r.when || 'done'} onChange={(e) => setRec(i, { when: e.target.value, price: e.target.value === 'fit' && r.price === String(SV(db, r.svcId)?.price) ? '0' : r.price })}>

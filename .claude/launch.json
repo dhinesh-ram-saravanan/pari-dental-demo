@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "dist", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--port", "4180", "--strictPort"], "port": 4180 },
+    { "name": "dev", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--port", "5179", "--strictPort", "--bypass-lock"], "port": 5179 }
+  ]
+}

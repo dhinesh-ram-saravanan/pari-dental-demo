@@ -11,3 +11,8 @@
 .pill.lab:not(.on){border-style:dashed}
 /* the Sex choice gets a red outline too when it is missing */
 div.bad>.seg{box-shadow:0 0 0 2px var(--bad)}
+/* Clinic › Prices: name and category are typed over; the pills sit beside the category */
+.li.price .svc{display:flex;flex-direction:column;gap:4px;min-width:0}
+.li.price .svcname{font-weight:700}
+.li.price .svcmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.li.price .svccat{width:150px;flex:0 0 auto;font-size:13px;color:var(--muted)}

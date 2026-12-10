@@ -7,8 +7,8 @@ import { labFor } from '../lab/lab.js';
 
 export const blankRec = (teeth = '') => ({ key: uid(), svcId: '', name: '', teeth, price: '', planItemId: null, when: 'done' });
 // Lab-made work starts as "measurement taken"; once an order exists for it, the next step is the fixing.
-// Root canal work (and pulpectomy) takes several visits, so it starts as a sitting.
-export const stepFor = (db, pid, s) => (s?.lab ? (labFor(db, pid).some((o) => o.svcId === s.id) ? 'fit' : 'measure') : s?.marks === 'rct' ? 'sitting' : 'done');
+// Root canal work and braces take several visits, so they start as a sitting.
+export const stepFor = (db, pid, s) => (s?.lab ? (labFor(db, pid).some((o) => o.svcId === s.id) ? 'fit' : 'measure') : s?.marks === 'rct' || s?.cat === 'o' ? 'sitting' : 'done');
 // The usual clinical note for a treatment row at its step; n = which sitting this is.
 export function noteFor(db, r, n = 1) {
   const s = SV(db, r.svcId);
