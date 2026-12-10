@@ -1,4 +1,5 @@
-import { fmtS, inr } from '../core/format.js';
+import { inr } from '../core/format.js';
+import { dateCell } from './caseSheet.js';
 // Pieces of the case sheet screen, also used by the pop-up card. The print has its own paper layout over the same data.
 
 // At the top: treatment advised and still not done in a red box; work in progress or at the lab, calmly below it.
@@ -27,7 +28,7 @@ export function RecordTable({ rows, money, lastDays }) {
         <tbody>
           {list.map((r, i) => (
             <tr key={r.key} className={r.planned || r.dropped ? 'muted' : undefined}>
-              <td className="sm">{i === 0 || list[i - 1].date !== r.date ? fmtS(r.date) : ''}</td>
+              <td className="sm">{dateCell(list, i)}</td>
               <td>{r.tooth || '–'}</td>
               <td>{r.dropped ? <s>{r.treatment}</s> : r.treatment}{r.step && <span className="sm muted"> · {r.step}</span>}{r.waiting && r.notes !== undefined && i === list.findIndex((x) => x.visitId === r.visitId) && <span className="pill wait" style={{ marginLeft: 6 }}>Waiting at reception</span>}</td>
               <td className="sm" style={{ whiteSpace: 'pre-line' }}>{r.notes}</td>

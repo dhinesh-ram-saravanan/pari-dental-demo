@@ -54,7 +54,7 @@ export function newDraft(db, cur) {
   let pre = open.filter(({ x, c }) => (here && x.id === here.itemId) || (x.sittings && lastOn(c) >= addDays(t, -90)));
   if (!pre.length) pre = open.filter(({ x, c }) => c === oc[0] && CHECKUP.test(x.name)).slice(0, 1);
   const home = pre[0]?.c || open[0]?.c || oc[0];
-  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: home?.id || 'new', rx: '', remarks: '', next: null, nextIn: '', close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13,
+  return { qid: cur.id, pid: cur.pid, teeth: [], caseId: home?.id || 'new', rx: '', remarks: '', next: null, nextIn: null, close: null, milk: (ageOf(P(db, cur.pid)) ?? 99) < 13,
     recs: pre.length ? pre.filter(({ c }) => c === home).map(({ x }) => recFromItem(db, x, cur.pid)) : [blankRec()] };
 }
 

@@ -1,6 +1,8 @@
 import { fmtS, inr, sum } from '../../core/format.js';
 import { P } from '../../shared/patients.js';
 import { sheetRows } from '../billing/balance.js';
+// The stored step stays 'Measurement taken' (other code reads it); the clinic says "impression taken".
+export const stepText = (step) => (step === 'Measurement taken' ? 'impression taken' : step.toLowerCase());
 // Receipt for one visit: what was charged, what was paid, what is carried forward.
 export function ReceiptPrint({ db, visit }) {
   const p = P(db, visit.pid), paid = sum(db.payments.filter((x) => x.visitId === visit.id), (x) => x.amount), pays = db.payments.filter((x) => x.visitId === visit.id);
@@ -16,7 +18,7 @@ export function ReceiptPrint({ db, visit }) {
           <table className="pt" style={{ marginTop: '1em' }}>
             <thead><tr><th>Treatment</th><th style={{ width: '28%' }}>Amount</th></tr></thead>
             <tbody>
-              {visit.services.map((s, i) => <tr key={i}><td>{s.name}{s.teeth?.length ? ` (${s.teeth.join(', ')})` : ''}{s.step ? ` – ${s.step.toLowerCase()}` : ''}</td><td>{inr(s.price)}</td></tr>)}
+              {visit.services.map((s, i) => <tr key={i}><td>{s.name}{s.teeth?.length ? ` (${s.teeth.join(', ')})` : ''}{s.step ? ` – ${stepText(s.step)}` : ''}</td><td>{inr(s.price)}</td></tr>)}
               <tr><td>Previous balance</td><td>{inr(prev)}</td></tr>
               <tr><td><b>Total due</b></td><td><b>{inr(prev + visit.total)}</b></td></tr>
               <tr><td>Received{pays.length ? ` (${pays.map((x) => x.mode).join(', ')})` : ''}</td><td>{inr(paid)}</td></tr>

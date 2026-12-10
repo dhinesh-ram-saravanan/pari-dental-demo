@@ -5,7 +5,7 @@ import { seed } from '../../core/seed.js';
 import { payDue } from '../billing/payments.js';
 import { applyImport, exportRows, importCounts, importSheet, parseSheet, xlDate } from './importExcel.js';
 import { REG_HEAD, lastVisit, owingPatients, pendingRows, registerRange, registerRows, registerTable, setRemark, toCsv } from './register.js';
-import { ago, caseStory, notDoneText, pendingLabel, recordRows, storyEntries } from '../../shared/caseSheet.js';
+import { ago, caseStory, dateCell, pendingLabel, planHistoryText, recordRows, storyEntries } from '../../shared/caseSheet.js';
 import { pendingPlan } from '../../shared/patients.js';
 import { bal } from '../billing/balance.js';
 
@@ -211,7 +211,7 @@ describe('Pending treatment: to do, in progress, at the lab', () => {
     expect(by.i1.text).toMatch(/^Not done yet: Teeth Filling 25 — planned 8 Dec 2025 \(/);
     expect(by.i2).toEqual({ tone: 'progress', text: 'In progress: Root Canal Treatment 36 — sitting 1 done 8 Dec' });
     expect(by.i3.tone).toBe('lab');
-    expect(by.i3.text).toMatch(/^At the lab: Teeth Replacement 46 — measured 07\/12 · at Precision Dental Lab · due back 14\/12/);
+    expect(by.i3.text).toMatch(/^At the lab: Teeth Replacement 46 — impression taken 07\/12 · at Precision Dental Lab · due back 14\/12/);
   });
   it('the register\'s "Treatment still to do" leaves out work at the lab, and the case sheet uses the labels', () => {
     const p = setup(), ids = pendingRows(db).filter((x) => x.pid === p.id).map((x) => x.id);
@@ -258,14 +258,18 @@ describe('Case sheet: the paper treatment record', () => {
     expect(rows[4]).toMatchObject({ notes: '', amount: 6000, paid: 6000, balance: 5000 });
     expect(rows[5]).toMatchObject({ dropped: true, notes: 'Crown instead' });
     expect(rows[6]).toMatchObject({ paid: 1000, balance: 4000 });
+    // the Date cell: the day once, and the planned date on planned lines
+    expect(rows.map((r, i) => dateCell(rows, i))).toEqual(['08/04/26', 'planned 08/04', 'planned 08/04', '02/05/26', '', '', '20/05/26']);
   });
   it('"Not done yet" says when it was planned, that day\'s note, and a booking the patient missed', () => {
     const p = setup();
     db.cases.at(-1).items[1].sittings = 0; // not started
     db.appointments.push({ id: 'am', pid: p.id, date: '2026-04-15', time: '10:00', reason: 'RCT 36', status: 'booked' });
     const x = pendingPlan(db, p.id).find((y) => y.id === 'b');
-    expect(notDoneText(db, x)).toBe(`Root Canal Treatment 36 — planned 8 Apr 2026 (${ago('2026-04-08')}): Deep caries 36. Booked 15 Apr — did not come.`);
+    expect(planHistoryText(db, x, '2026-12-10')).toBe('Root Canal Treatment 36 — planned 8 Apr (8 months ago): Deep caries 36. Booked 15 Apr — did not come.');
     db.appointments.at(-1).status = 'visited';
-    expect(notDoneText(db, x)).not.toMatch(/did not come/);
+    expect(planHistoryText(db, x, '2026-12-10')).not.toMatch(/did not come/);
+    db.appointments.at(-1).status = 'missed';
+    expect(planHistoryText(db, x, '2027-01-10')).toBe('Root Canal Treatment 36 — planned 8 Apr 2026 (9 months ago): Deep caries 36. Booked 15 Apr 2026 — did not come.');
   });
 });

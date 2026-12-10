@@ -44,7 +44,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
   it('every step is tracked: lab told → picked up → received back, with dates, and each can be undone', () => {
     const { cur } = seePatient([rec('measure')]);
     const o = labFor(db, cur.pid).at(-1), trail = () => labTrail(db, o).filter((s) => s[2]).map((s) => s[0]);
-    expect(trail()).toEqual(['Measured']);
+    expect(trail()).toEqual(['Impression']);
     expect(labToSend(db).includes(o)).toBe(true); // reception has to call the lab
     expect(advanceLab(db, o.id).msg).toMatch(/Lab told/);
     expect(o).toMatchObject({ status: 'called', calledLabOn: t });
@@ -55,7 +55,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(frontNotices(db).map((n) => n.text).join('|')).toMatch(/told but has not collected: .*Teeth Replacement 36 for/);
     advanceLab(db, o.id);
     expect(o).toMatchObject({ status: 'picked', pickedOn: t, expected: labDue(t) }); // 5 lab days from the pickup
-    expect(trail()).toEqual(['Measured', 'Lab told', 'Picked up']);
+    expect(trail()).toEqual(['Impression', 'Lab told', 'Picked up']);
     advanceLab(db, o.id);
     expect(o).toMatchObject({ status: 'arrived', arrivedOn: t, calledOn: '' });
     expect(advanceLab(db, o.id).ok).toBe(false); // the next step is the doctor's fitting
@@ -97,11 +97,11 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
   it('a fixing date that passed without the patient is flagged as missed, with how long it has waited', () => {
     const { cur } = seePatient([rec('measure')]);
     const o = labFor(db, cur.pid).at(-1), dm = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
-    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · PFM · lab not told yet`);
+    expect(labStatusLine(db, o)).toBe(`Impression taken ${dm(t)} · PFM · lab not told yet`);
     advanceLab(db, o.id);
-    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · PFM · lab told, waiting for pickup`);
+    expect(labStatusLine(db, o)).toBe(`Impression taken ${dm(t)} · PFM · lab told, waiting for pickup`);
     advanceLab(db, o.id); setLabDetails(db, o.id, { lab: 'Precision Dental Lab', expected: addDays(t, 7), cost: '' });
-    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · PFM · at Precision Dental Lab · due back ${dm(addDays(t, 7))}`);
+    expect(labStatusLine(db, o)).toBe(`Impression taken ${dm(t)} · PFM · at Precision Dental Lab · due back ${dm(addDays(t, 7))}`);
     markArrived(db, o.id);
     expect(labStatusLine(db, o)).toBe(`Back ${dm(t)} · PFM · patient not told yet`);
     o.arrivedOn = addDays(t, -18);
@@ -133,7 +133,7 @@ describe('lab work: measurement → waiting for supplier → arrived → fitted'
     expect(plain).toMatchObject({ teeth: ['36'], work: def.work, sent: ['Impression'], urgent: false, expected: labDue(t), status: 'new' });
     const o = createLabOrder(db, { pid, svc, teeth: ['36'], caseId: null, itemId: null, details: { ...def, lab: ' Esthetic Dental Creations ', work: 'Zirconia', workNote: 'Premium', teeth: '36, 37', shade: 'A2', expected: addDays(t, 10), urgent: true, sent: ['Impression', 'Bite'], notes: 'Match 35' } });
     expect(o).toMatchObject({ lab: 'Esthetic Dental Creations', work: 'Zirconia', workNote: 'Premium', teeth: ['36', '37'], shade: 'A2', expected: addDays(t, 10), urgent: true, sent: ['Impression', 'Bite'], notes: 'Match 35' });
-    expect(labStatusLine(db, o)).toBe(`Measured ${dm(t)} · Zirconia: Premium, shade A2, urgent · lab not told yet`);
+    expect(labStatusLine(db, o)).toBe(`Impression taken ${dm(t)} · Zirconia: Premium, shade A2, urgent · lab not told yet`);
     expect(impressionDefaults(db, { svc, teeth: [] })).toMatchObject({ lab: 'Esthetic Dental Creations', work: 'Zirconia' }); // next time: the last used
     advanceLab(db, o.id); advanceLab(db, o.id);
     expect(o.expected).toBe(addDays(t, 10)); // picked up: the later date the doctor set stays

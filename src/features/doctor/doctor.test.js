@@ -8,6 +8,8 @@ import { pendingPlan } from '../../shared/patients.js';
 import { agoText, fmtMins, newDraft, nextFor, nextReasonOf, noteFor, recFromItem, rxAdd, rxClash, rxNeedsCheck, setChart, stepFor } from './draft.js';
 import { dropItem, handOver, takeBack } from './visit.js';
 import { planHistory, planHistoryText } from './history.js';
+import { checkout, coInit } from '../front-desk/checkout.js';
+import { callEntries } from '../calendar/followups.js';
 
 describe('prescription allergy warning', () => {
   it('names the medicine that clashes, not the first one in a repeated prescription', () => {
@@ -225,5 +227,41 @@ describe('treatment record like the paper case sheet (phase 2)', () => {
     // older plans have no note of their own: that day's visit notes are used
     db.visits.push({ id: 'vh', pid: cur.pid, date: planned, notes: 'Caries on 36, RCT advised.', services: [] });
     expect(planHistory(db, { ...x, plannedNote: '' }, t).note).toBe('Caries on 36, RCT advised.');
+  });
+});
+
+describe('next sitting reaches reception (R1, R7)', () => {
+  let db, cur;
+  const svc = (n) => db.services.find((s) => s.name === n);
+  beforeEach(() => { db = seed(); cur = curQ(db); db.cases = db.cases.filter((x) => x.pid !== cur.pid); db.labOrders = db.labOrders.filter((o) => o.pid !== cur.pid); db.appointments = db.appointments.filter((a) => a.pid !== cur.pid); });
+  const hand = (nextIn) => {
+    const next = { svcId: svc('Root Canal Treatment').id, name: 'Root Canal Treatment', teeth: '36', note: 'Next sitting' };
+    expect(handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: next.svcId, name: next.name, teeth: '36', price: '4000', when: 'sitting', note: 'BMP' }], notes: 'BMP',
+      next, nextIn, nextReason: nextReasonOf(next, 'g'), rx: '' }).ok).toBe(true);
+    return db.queue.find((q) => q.visitId === db.visits.at(-1).id);
+  };
+  it('with "when" left at None, checkout still gets the reason; Book now and the call list use it', () => {
+    const q = hand(''), v = db.visits.find((x) => x.id === q.visitId);
+    expect(v.nextReason).toBe('Root Canal Treatment 36 (next sitting)');
+    const co = coInit(db, q.id);
+    expect(co).toMatchObject({ nextMode: 'none', reason: 'Root Canal Treatment 36 (next sitting)' });
+    // reception chooses Remind later: the call list shows the doctor's reason, not "Check-up"
+    expect(checkout(db, { ...co, paid: '0', nextMode: 'remind', date: today() }).ok).toBe(true);
+    const { toCall, called } = callEntries(db);
+    expect([...toCall, ...called].find((e) => e.id === v.id)).toMatchObject({ kind: 'fu', reason: 'Root Canal Treatment 36 (next sitting)' });
+  });
+  it('with a timing, checkout books on that day with the reason', () => {
+    const q = hand('30'), co = coInit(db, q.id);
+    expect(co).toMatchObject({ nextMode: 'book', date: addDays(today(), 30), reason: 'Root Canal Treatment 36 (next sitting)' });
+    expect(checkout(db, { ...co, paid: '0' }).ok).toBe(true);
+    expect(db.appointments.at(-1)).toMatchObject({ pid: cur.pid, date: addDays(today(), 30) });
+  });
+  it('a typed "Other" line never names the plan', () => {
+    const rct = svc('Root Canal Treatment');
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: 'other', name: 'Pulp vitality test', teeth: '46', price: '', when: 'done' }, { svcId: rct.id, name: rct.name, teeth: '46', price: '4000', when: 'sitting' }], notes: '', rx: '' });
+    expect(db.cases.find((c) => c.id === db.visits.at(-1).caseId).title).toBe('Root Canal Treatment – 46');
+    db = seed(); cur = curQ(db); db.cases = db.cases.filter((x) => x.pid !== cur.pid);
+    handOver(db, { pid: cur.pid, caseId: 'new', recs: [{ svcId: 'other', name: 'Pulp vitality test', teeth: '46', price: '', when: 'done' }], notes: '', rx: '' });
+    expect(db.cases.find((c) => c.id === db.visits.at(-1).caseId).title).toBe('Tooth 46');
   });
 });

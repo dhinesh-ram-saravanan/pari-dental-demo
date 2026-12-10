@@ -2,7 +2,7 @@ import { ageOf } from '../../core/age.js';
 import { DECL, MARKS } from '../../core/constants.js';
 import { fmtS, inr, sum } from '../../core/format.js';
 import { run, setUi } from '../../core/store.js';
-import { caseStory, recordRows } from '../../shared/caseSheet.js';
+import { caseStory, dateCell, recordRows } from '../../shared/caseSheet.js';
 // Print layouts. Rendered into #print (hidden on screen) and sent to the printer.
 
 const Row = ({ a, b, c, d }) => <div className="pr"><div style={{ flex: 1 }}><span>{a}</span> {b}</div>{c && <div style={{ flex: 1 }}><span>{c}</span> {d}</div>}</div>;
@@ -57,7 +57,7 @@ export function RecordPrint({ db, p }) {
           <thead><tr><th style={{ width: '11%' }}>Date</th><th style={{ width: '8%' }}>Tooth</th><th style={{ width: '25%' }}>Treatment done</th><th>Notes / advice</th><th style={{ width: '9%' }}>Amount</th><th style={{ width: '9%' }}>Paid</th><th style={{ width: '9%' }}>Balance</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.key}><td>{i === 0 || rows[i - 1].date !== r.date ? fmtS(r.date) : ''}</td><td>{r.tooth}</td>
+              <tr key={r.key}><td>{dateCell(rows, i)}</td><td>{r.tooth}</td>
                 <td>{r.dropped ? <s>{r.treatment}</s> : r.treatment}{r.step && ` — ${r.step}`}{r.waiting && r.notes && ' (waiting at reception)'}</td><td style={{ whiteSpace: 'pre-line' }}>{r.notes}</td>
                 <td>{r.amount ? inr(r.amount) : ''}</td><td>{r.paid ? inr(r.paid) : ''}</td><td>{r.balance != null ? inr(r.balance) : ''}</td></tr>
             ))}

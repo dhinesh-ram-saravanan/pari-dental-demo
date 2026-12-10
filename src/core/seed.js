@@ -170,6 +170,7 @@ export function seed(now = new Date().getHours() * 60 + new Date().getMinutes())
     staff: [{ id: 'st1', name: DOCTOR, role: 'Doctor', phone: clinic.phone, active: true, since: '2010-01-01' }], notes: { dismissed: {}, snooze: {} }, logs: [], nextReg: 6001 + NAMES.length + 1 };
   // one sample report
   const rp = patients.find((x) => visits.some((v) => v.pid === x.id && v.services.some((s) => s.name === 'Wisdom Teeth Removal')));
-  if (rp) db.reports.push({ id: uid(), pid: rp.id, date: d(-3), ...repDefaults(db, rp), sigMode: 'none', sig: null });
+  // the draft leaves the diagnosis for the doctor; the sample is filled in as the doctor would, to match the removal of 18
+  if (rp) { const r = repDefaults(db, rp); db.reports.push({ id: uid(), pid: rp.id, date: d(-3), ...r, body: r.body.replace('[diagnosis]', 'a broken-down, non-restorable upper right wisdom tooth (18)'), sigMode: 'none', sig: null }); }
   return db;
 }

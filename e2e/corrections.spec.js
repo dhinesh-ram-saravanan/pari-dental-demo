@@ -78,10 +78,10 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   const pills = page.locator('.pills .ptog');
   expect(await pills.count()).toBeGreaterThan(2);
   await pills.filter({ hasText: 'Root Canal Treatment' }).click();
-  await expect(preview).toContainText('Root Canal Treatment of 16');
-  await expect(preview).not.toContainText('Teeth Replacement of 16');
+  await expect(preview).toContainText('Root canal treatment of 16');
+  await expect(preview).not.toContainText('Replacement of 16');
   await pills.filter({ hasText: 'Teeth Replacement' }).click(); // several visits
-  await expect(preview).toContainText('Teeth Replacement of 16');
+  await expect(preview).toContainText('Replacement of 16');
   await expect(page.getByText('2 visits chosen.')).toBeVisible();
   await axe(page);
   await page.screenshot({ path: 'screenshots/desktop-report-letterhead.png', fullPage: true });
@@ -111,7 +111,7 @@ test('reports: type to find the patient, pick one or several visit dates; letter
   await page.getByRole('button', { name: 'Hand over to reception' }).click();
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Print' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Print', exact: true }).click(); // the prescription, not "Save and print receipt"
   await expect(page.locator('#print .rxpage')).toContainText('Paracetamol 650mg');
 });
 

@@ -9,7 +9,7 @@ import Modal from '../../shared/ui/Modal.jsx';
 import ToothChart from '../../shared/ui/ToothChart.jsx';
 import { Segmented } from '../../shared/ui/controls.jsx';
 import ImpressionForm from '../lab/ImpressionForm.jsx';
-import { labFor, labText } from '../lab/lab.js';
+import { labDue, labFor, labText } from '../lab/lab.js';
 import { printCase } from '../patients/RecordPrint.jsx';
 import { RxPrint } from './RxPrint.jsx';
 import { blankRec, nextFor, nextReasonOf, noteFor, recFromItem, rxAdd, rxClash, rxNeedsCheck, setChart, stepFor } from './draft.js';
@@ -29,13 +29,19 @@ export function Consult({ db, cur, d }) {
   const sitNo = (r) => (items.find((x) => x.id === r.planItemId)?.sittings || 0) + 1;
   // each line's note starts as the treatment's usual note for its step; the doctor can change every word
   const noteOf = (r) => (r.noteTouched ? r.note : noteFor(db, r, sitNo(r)));
+  const open = pendingPlan(db, p.id), hist = (r) => { const x = r.planItemId && open.find((y) => y.id === r.planItemId); return x && !x.inProgress && !x.atLab ? planHistory(db, x) : null; };
   const recs = d.recs.map((r) => ({ ...r, note: noteOf(r) }));
   const notes = [...new Set(recs.filter((r) => r.name && r.when !== 'later').map((r) => r.note).filter(Boolean))].join(' ');
   const next = d.next || nextFor(d.recs, notDone), nextReason = nextReasonOf(next, p.cat);
+  // "When" starts at 1 month for braces and at the lab's due date after an impression; otherwise None (reception still gets the reason)
+  const imp = d.recs.find((r) => r.name && r.when === 'measure'), due = imp && (imp.lab?.expected || labDue(today()));
+  const labIn = due && String(Math.round((new Date(due + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5));
+  const whens = labIn && !NEXTS.some(([v]) => v === labIn) ? [...NEXTS, [labIn, `Lab due ${fmtD(due)}`]] : NEXTS;
+  const nextIn = d.nextIn ?? (p.cat === 'o' || SV(db, next.svcId)?.cat === 'o' ? '30' : labIn || '');
   // Today's work goes into the open plan only when a line belongs to it; anything else starts a new plan.
   const caseId = c && d.recs.some((r) => r.name && (r.planItemId || items.some((x) => !x.done && !x.dropped && x.name === r.name))) ? d.caseId : 'new';
   // the plan stays open while anything is still planned or a next sitting is suggested
-  const closeIt = d.close ?? ((caseId === 'new' || pending.length === 0) && !next.name && !d.nextIn && !d.recs.some((r) => r.name && ['later', 'measure', 'sitting'].includes(r.when)));
+  const closeIt = d.close ?? ((caseId === 'new' || pending.length === 0) && !next.name && !nextIn && !d.recs.some((r) => r.name && ['later', 'measure', 'sitting'].includes(r.when)));
   const lastRx = db.visits.filter((v) => v.pid === p.id && v.rx).sort((a, b) => b.date.localeCompare(a.date))[0]?.rx;
   const addRx = (text) => {
     const r = rxAdd(d.rx, text), c = r.added && rxClash(p, r.added);
@@ -95,13 +101,13 @@ export function Consult({ db, cur, d }) {
   const drop = (x) => setDropping({ x, why: '' }); // blank saves as "Not needed"
   const [ask, setAsk] = useState(null); // allergy question: { msg, yes, onYes, onNo }
   const complaint = cur.complaint ? ["Today's complaint", cur.complaint] : null; // the form's complaint is on the form card
-  const save = () => rxOkay(() => { if (run((x) => handOver(x, { ...d, caseId, recs, notes, next: next.name ? next : null, nextReason, close: closeIt })).ok) setUi({ doc: null }); });
+  const save = () => rxOkay(() => { if (run((x) => handOver(x, { ...d, nextIn, caseId, recs, notes, next: next.name ? next : null, nextReason, close: closeIt })).ok) setUi({ doc: null }); });
   const field = { display: 'block', fontSize: 12, color: 'var(--muted)', fontWeight: 500, margin: 0 };
   return (
     <>
       <div className="inchair" data-testid="in-chair"><i />In your chair since {cur.inTime || cur.time} · token {cur.token} · {cur.byDoctor ? 'called in by you' : 'sent in by reception'}</div>
       <Head title={`${p.title} ${p.name}`} sub={`${cur.source} · ${procOf(db, p.id)}`}>
-        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Download case sheet</button>
+        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Case sheet: print or save PDF</button>
         <button type="button" className="btn ghost" onClick={() => setUi({ peek: p.id })}>Case sheet</button>
         {/* the doctor usually hands these over himself, before the patient goes back to reception */}
         <button type="button" className="btn ghost" onClick={() => (d.rx.trim() ? rxOkay(() => setUi({ print: <RxPrint db={db} visit={{ pid: p.id, date: today(), rx: d.rx }} /> })) : toast('Add the medicines under Prescription first'))}>Print prescription</button>
@@ -121,7 +127,7 @@ export function Consult({ db, cur, d }) {
         </div>
       )}
       {underWay.map((x) => <p key={x.id} className="sm" data-testid="under-way" style={{ margin: '6px 0' }}><button type="button" className="linkbtn" onClick={() => fromPlan(x)}>{pendingLabel(db, x).text}</button></p>)}
-      {orders.map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the lab (${fmtD(o.arrivedOn)}). Ready to fit.` : o.status === 'picked' ? `is with the lab${o.lab ? ', ' + o.lab : ''}${o.expected ? ', due back ' + fmtD(o.expected) : ''}.` : `impression taken on ${fmtD(o.measuredOn)}; the lab has not collected it yet.`}</p>)}
+      {orders.filter((o) => !underWay.some((x) => x.labOrder?.id === o.id)).map((o) => <p key={o.id} className={'labnote' + (o.status === 'arrived' ? ' in' : '')}><b>{labText(o)}</b> {o.status === 'arrived' ? `has arrived from the lab (${fmtD(o.arrivedOn)}). Ready for fixing.` : o.status === 'picked' ? `is with the lab${o.lab ? ', ' + o.lab : ''}${o.expected ? ', due back ' + fmtD(o.expected) : ''}.` : `impression taken on ${fmtD(o.measuredOn)}; the lab has not collected it yet.`}</p>)}
       <div className="panel">
         <div className="ph"><h2>Treatment record · today</h2></div>
         {recs.map((r, i) => (
@@ -137,10 +143,12 @@ export function Consult({ db, cur, d }) {
                 {steps(r).map(([v, l]) => <button type="button" key={v} className={'chip' + ((r.when || 'done') === v ? ' on' : '')} aria-pressed={(r.when || 'done') === v} onClick={() => setStep(i, v)}>{l}</button>)}
               </div>
               {r.when === 'measure' && <p className="sm muted" style={{ margin: '6px 0 0' }}>{r.lab ? `To ${r.lab.lab} · ${r.lab.work}${r.lab.shade ? ' · shade ' + r.lab.shade : ''} · due ${fmtD(r.lab.expected)}${r.lab.urgent ? ' · urgent' : ''}. ` : 'Goes to the lab. '}<button type="button" className="linkbtn" onClick={() => setImpress(i)}>{r.lab ? 'Change lab details' : 'Add lab details'}</button> · Reception books the fixing at checkout.</p>}
+              {hist(r) && <p className="sm muted" data-testid="row-history" style={{ margin: '6px 0 0' }}>{hist(r).planned}{hist(r).note && ' · ' + hist(r).note}{hist(r).missed && <b style={{ color: 'var(--bad)' }}> · {hist(r).missed}</b>}</p>}
               <input value={r.note} placeholder="Note (what was found or done)" aria-label={`Note for treatment ${i + 1}`} style={{ margin: '8px 0 0' }} onChange={(e) => setRec(i, { note: e.target.value, noteTouched: true })} />
             </>}
           </div>
         ))}
+        <p className="sm muted" style={{ margin: '8px 0 0' }}>Plan for later = still to be done. Next sitting = what the next appointment is for.</p>
         <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => set({ recs: [...d.recs, blankRec([...d.teeth].sort().join(', '))], teeth: [] })}>+ Add another treatment</button>
 
         <div className="sec">Next sitting suggested</div>
@@ -150,8 +158,8 @@ export function Consult({ db, cur, d }) {
         </div>
         {next.svcId === 'other' && <input value={next.name} placeholder="Type the treatment" aria-label="Next sitting treatment name" style={{ margin: '8px 0 0' }} onChange={(e) => setNext({ name: e.target.value })} />}
         <input value={next.note} placeholder="Note, e.g. obturation; check pain" aria-label="Note for next sitting" style={{ margin: '8px 0' }} onChange={(e) => setNext({ note: e.target.value })} />
-        <div className="chips" role="group" aria-label="Next visit">{NEXTS.map(([v, l]) => <button type="button" key={v} className={'chip' + (d.nextIn === v ? ' on' : '')} aria-pressed={d.nextIn === v} onClick={() => set({ nextIn: v })}>{l}</button>)}</div>
-        {d.nextIn && <p className="sm muted" style={{ margin: 0 }}>Reception books: <b style={{ color: 'var(--ink)' }}>{nextReason}</b></p>}
+        <div className="chips" role="group" aria-label="Next visit">{whens.map(([v, l]) => <button type="button" key={v} className={'chip' + (nextIn === v ? ' on' : '')} aria-pressed={nextIn === v} onClick={() => set({ nextIn: v })}>{l}</button>)}</div>
+        {next.name && <p className="sm muted" style={{ margin: 0 }}>Reception books: <b style={{ color: 'var(--ink)' }}>{nextReason}</b></p>}
 
         <details className="more" open={!!d.rx}><summary>Prescription{d.rx ? ' ✓' : ''}</summary>
           {p.allergy && <p className="warnline">Allergic to {p.allergy}</p>}
@@ -174,7 +182,7 @@ export function Consult({ db, cur, d }) {
       </div>
       <div className="savebar">
         <div><b>{filled.length ? filled.map((r) => r.name + (r.teeth ? ' ' + r.teeth : '')).join(', ') : 'Choose what you did today'}</b>
-          <span>{[later && `${later} planned for later`, next.name && 'Next: ' + nextReason, d.nextIn && 'in ' + NEXTS.find((n) => n[0] === d.nextIn)[1]].filter(Boolean).join(' · ')}</span></div>
+          <span>{[later && `${later} planned for later`, next.name && 'Next: ' + nextReason, nextIn && 'in ' + whens.find((n) => n[0] === nextIn)[1]].filter(Boolean).join(' · ')}</span></div>
         <button type="button" className="btn primary lg" onClick={save}>Hand over to reception</button>
       </div>
       {dropping && (

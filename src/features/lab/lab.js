@@ -1,9 +1,8 @@
 import { addDays, today, uid } from '../../core/format.js';
 // Lab work: crowns, dentures, aligners and the like are made by an outside supplier.
-// The app only tracks three steps: measurement taken (waiting for the supplier) → arrived → fitted.
 
 // Every step is tracked, in the order it happens at the clinic:
-//   new      measurement taken by the doctor; reception has to call the lab
+//   new      impression taken by the doctor; reception has to call the lab
 //   called   the lab has been told and will send someone to collect
 //   picked   the lab has collected it; due back in 5 lab working days
 //   arrived  back at the clinic; the patient is told and comes for the fitting
@@ -32,10 +31,10 @@ const dm = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
 // whole days from d to today
 export const daysSince = (d) => Math.round((new Date(today() + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5);
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
-// One plain line for the patient's record, e.g. "Measured 07/12 · at Precision Dental Lab · due back 14/12"
+// One plain line for the patient's record, e.g. "Impression taken 07/12 · at Precision Dental Lab · due back 14/12"
 export function labStatusLine(db, o) {
   const what = [workText(o), o.shade && `shade ${o.shade}`, atLab(o) && o.urgent && 'urgent'].filter(Boolean).join(', ');
-  const m = `Measured ${dm(o.measuredOn)}${what ? ' · ' + what : ''}`, w = what ? ' · ' + what : '';
+  const m = `Impression taken ${dm(o.measuredOn)}${what ? ' · ' + what : ''}`, w = what ? ' · ' + what : '';
   if (o.status === 'new') return `${m} · lab not told yet`;
   if (o.status === 'called') return `${m} · lab told, waiting for pickup`;
   if (o.status === 'picked') return [m, o.lab ? `at ${o.lab}` : 'with the lab', o.expected && `due back ${dm(o.expected)}${o.expected < today() ? ', overdue' : ''}`].filter(Boolean).join(' · ');
@@ -48,7 +47,7 @@ export function labStatusLine(db, o) {
 // The trail shown on each item: [label, date or '', done]
 export function labTrail(db, o) {
   const a = fittingBooked(db, o), x = missedFixing(db, o), back = o.status === 'arrived' || o.status === 'fitted';
-  return [['Measured', o.measuredOn, true], ['Lab told', o.calledLabOn, o.status !== 'new'], ['Picked up', o.pickedOn, !['new', 'called'].includes(o.status)],
+  return [['Impression', o.measuredOn, true], ['Lab told', o.calledLabOn, o.status !== 'new'], ['Picked up', o.pickedOn, !['new', 'called'].includes(o.status)],
     [back ? 'Back' : 'Due back', back ? o.arrivedOn : o.expected, back], ['Patient told', o.calledOn, !!o.calledOn], x ? ['Missed fixing', x.date, false] : [a && o.status !== 'fitted' ? 'Fixing booked' : 'Fixed', o.status === 'fitted' ? o.fittedOn : a?.date || '', o.status === 'fitted']];
 }
 export const labText = (o) => o.name + (o.teeth?.length ? ' ' + o.teeth.join(',') : '');
@@ -86,7 +85,7 @@ export function createLabOrder(db, { pid, svc, teeth, caseId, itemId, details = 
   db.labOrders.push(o);
   return o;
 }
-// Reception adds an item by hand, e.g. a measurement taken before the app was in use.
+// Reception adds an item by hand, e.g. an impression taken before the app was in use.
 // Nothing is charged here; billing stays with the visit and checkout. → { field: message }
 export function labItemErrors(db, f) {
   const E = {};
@@ -95,7 +94,7 @@ export function labItemErrors(db, f) {
   const bad = (f.teeth || '').split(/[ ,]+/).filter(Boolean).find((n) => !/^([1-4][1-8]|[5-8][1-5])$/.test(n));
   if (bad) E.teeth = `“${bad}” is not a tooth number`;
   if (!f.measuredOn || f.measuredOn > today()) E.measuredOn = 'Use today or an earlier date';
-  if (f.expected && f.measuredOn && f.expected < f.measuredOn) E.expected = 'Cannot be before the measurement';
+  if (f.expected && f.measuredOn && f.expected < f.measuredOn) E.expected = 'Cannot be before the impression';
   if (!E.pid && !E.svcId && labOpen(db).some((o) => o.pid === f.pid && o.svcId === f.svcId && o.teeth.join() === (f.teeth || '').split(/[ ,]+/).filter(Boolean).join())) E.svcId = 'This is already on the list for this patient';
   return E;
 }

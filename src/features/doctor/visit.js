@@ -42,7 +42,8 @@ export function handOver(db, d) {
   let c = db.cases.find((x) => x.id === d.caseId);
   // everything needed to take the visit back if the doctor handed over by mistake
   const undo = { items: [], created: [], lab: [], fitted: [], sat: [], newCase: !c, caseStatus: c?.status, title: c?.title };
-  if (!c) { const f = recs.find((r) => !CHECKUP.test(r.name.trim())) || recs[0]; c = { id: 'c' + uid(), pid: p0.id, cat: SV(db, f.svcId)?.cat || p0.cat, title: f.name.replace(' package', '') + (f.teeth ? ' – ' + f.teeth : ''), status: 'open', opened: today(), sittings: 1, items: [], ortho: SV(db, f.svcId)?.cat === 'o' }; db.cases.push(c); }
+  // a typed "Other" never names the plan: the main pad service does, else the tooth
+  if (!c) { const f = recs.find((r) => SV(db, r.svcId) && !CHECKUP.test(r.name.trim())) || recs.find((r) => !CHECKUP.test(r.name.trim())) || recs[0], typed = !SV(db, f.svcId) && f.teeth; c = { id: 'c' + uid(), pid: p0.id, cat: SV(db, f.svcId)?.cat || p0.cat, title: typed ? 'Tooth ' + f.teeth : f.name.replace(' package', '') + (f.teeth ? ' – ' + f.teeth : ''), status: 'open', opened: today(), sittings: 1, items: [], ortho: SV(db, f.svcId)?.cat === 'o' }; db.cases.push(c); }
   const ch = (db.charts[d.pid] = db.charts[d.pid] || {}), done = [];
   recs.forEach((r) => {
     // a typed "Other" treatment is not added to the price list: reception sets its amount at checkout
@@ -94,7 +95,7 @@ export function handOver(db, d) {
   if (d.close == null ? c.items.every((x) => x.done || x.dropped) : d.close) c.status = 'closed';
   db.visits.filter((y) => y.pid === d.pid && y.fu && y.fu !== 'done').forEach((y) => { y.fu = 'done'; });
   q.outTime = nowT();
-  const vis = { id: 'v' + uid(), pid: d.pid, caseId: c.id, date: today(), services: done, next, complaint: q.complaint || '', notes: d.notes || '', rx: d.rx || '', total: sum(done, (x) => x.price || 0), handled: DOCTOR, nextVisit: null, nextReason: d.nextIn ? d.nextReason : '', suggest: d.nextIn, fu: null, stage: 'checkout', inTime: q.inTime, outTime: q.outTime, remarks: d.remarks || q.remarks || '', undo };
+  const vis = { id: 'v' + uid(), pid: d.pid, caseId: c.id, date: today(), services: done, next, complaint: q.complaint || '', notes: d.notes || '', rx: d.rx || '', total: sum(done, (x) => x.price || 0), handled: DOCTOR, nextVisit: null, nextReason: next || d.nextIn ? d.nextReason || '' : '', suggest: d.nextIn, fu: null, stage: 'checkout', inTime: q.inTime, outTime: q.outTime, remarks: d.remarks || q.remarks || '', undo };
   vis.stockUsed = deductForVisit(db, done, p0.name);
   db.visits.push(vis);
   q.status = 'checkout'; q.visitId = vis.id;

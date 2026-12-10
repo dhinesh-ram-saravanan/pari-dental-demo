@@ -32,7 +32,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await setRole(page, 'Reception');
   await row(page, 'Lakshmi Ramesh').getByRole('button', { name: 'Checkout' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('measurement taken');
+  await expect(sheet).toContainText('impression taken');
   await expect(sheet).toContainText('book the fixing now');
   await expect(sheet.getByRole('button', { name: 'Book now' })).toHaveAttribute('aria-pressed', 'true');
   await expect(sheet.getByLabel('Reason')).toHaveValue('Teeth Replacement 36 fixing');
@@ -51,7 +51,7 @@ test('lab work is tracked at every step: measured → lab told → picked up →
   await notice.getByRole('button', { name: 'Lab work' }).click();
   const mine = page.locator('li.fd', { hasText: 'Lakshmi Ramesh' });
   await expect(send.locator('li.fd', { hasText: 'Lakshmi Ramesh' })).toHaveAttribute('data-lab', 'new');
-  await expect(mine.locator('.labtrail .done')).toHaveText(['✓ Measured ' + new Date().toLocaleDateString('en-GB').slice(0, 5)]);
+  await expect(mine.locator('.labtrail .done')).toHaveText(['✓ Impression ' + new Date().toLocaleDateString('en-GB').slice(0, 5)]);
   await expect(mine.locator('.labtrail')).toContainText('Fixing booked'); // booked before it even left
   await page.screenshot({ path: 'screenshots/lab-1-to-send.png', fullPage: true });
 

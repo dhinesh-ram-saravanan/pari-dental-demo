@@ -179,7 +179,7 @@ describe('corrections from the clinic', () => {
     expect(vs.length).toBeGreaterThan(2);
     expect(vs[0].date >= vs[1].date).toBe(true);
     const one = repDefaults(db, p, [vs.at(-1).id]), two = repDefaults(db, p, [vs.at(-1).id, vs.at(-2).id]);
-    expect(one.lines.map((l) => l.name).join()).toMatch(/Teeth Cleaning/);
+    expect(one.lines.map((l) => l.name).join()).toMatch(/Teeth cleaning/);
     expect(two.lines.length).toBeGreaterThan(one.lines.length);
     expect(repDefaults(db, p).lines).toEqual(repDefaults(db, p, []).lines);
   });

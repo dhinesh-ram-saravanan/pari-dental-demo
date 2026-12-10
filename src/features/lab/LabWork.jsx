@@ -44,7 +44,7 @@ function AddItem({ db, onClose }) {
         <div className="fgrid">
           <Field label="What is being made" req error={E.svcId} hint="Mark more treatments as lab work in Clinic › Prices"><select value={f.svcId} onChange={(e) => set('svcId', e.target.value)}>{made.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Teeth" error={E.teeth}><input value={f.teeth} placeholder="e.g. 36" onChange={(e) => set('teeth', e.target.value)} /></Field>
-          <Field label="Measurement taken on" req error={E.measuredOn}><input type="date" max={today()} value={f.measuredOn} onChange={(e) => set('measuredOn', e.target.value)} /></Field>
+          <Field label="Impression taken on" req error={E.measuredOn}><input type="date" max={today()} value={f.measuredOn} onChange={(e) => set('measuredOn', e.target.value)} /></Field>
           <Field label="Expected back on" error={E.expected}><input type="date" value={f.expected} onChange={(e) => set('expected', e.target.value)} /></Field>
         </div>
         <Field label="Supplier (lab)"><input list="dl-labs2" value={f.lab} placeholder="e.g. Precision Dental Lab" onChange={(e) => set('lab', e.target.value)} /></Field>
@@ -58,7 +58,7 @@ function AddItem({ db, onClose }) {
 const NEXT = { new: 'Lab told', called: 'Picked up by lab', picked: 'Received back' };
 
 // Work made by an outside lab, tracked step by step:
-// measurement taken → lab told → picked up → back at the clinic → patient told → fitted.
+// impression taken → lab told → picked up → back at the clinic → patient told → fitted.
 export default function LabWork() {
   const db = useDb(), t = today();
   const [edit, setEdit] = useState(null), [showDone, setShowDone] = useState(false), [adding, setAdding] = useState(false);
@@ -95,8 +95,8 @@ export default function LabWork() {
   const eo = edit && db.labOrders.find((o) => o.id === edit);
   return (
     <div className="calm fdesk">
-      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by the lab, from the doctor’s measurement to the fixing.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
-      <p className="flowline">Measurement taken → <b>Lab told</b> → <b>Picked up</b> → <b>Received back</b> → <b>Patient told</b> → Fixed. Press the button on a row when that step happens.</p>
+      <div className="ch"><div><h1>Lab work</h1><p className="lede">Crowns, dentures and other work made by the lab, from the doctor’s impression to the fixing.</p></div><button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Lab item</button></div>
+      <p className="flowline">Impression taken → <b>Lab told</b> → <b>Picked up</b> → <b>Received back</b> → <b>Patient told</b> → Fixed. Press the button on a row when that step happens.</p>
       {section('To send to the lab', send, 'lab-send', 'Nothing waiting to be sent.')}
       {section('With the lab', out, 'lab-out', 'Nothing with the lab right now.', { marginTop: 28 })}
       {section('Back at the clinic, to be fixed', arrived, 'lab-arrived', 'Nothing waiting to be fixed.', { marginTop: 28 })}

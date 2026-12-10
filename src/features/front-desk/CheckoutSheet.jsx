@@ -8,7 +8,7 @@ import Modal from '../../shared/ui/Modal.jsx';
 import { balBefore } from '../billing/balance.js';
 import { SLOT_TAKEN, firstFree } from '../calendar/booking.js';
 import { RxPrint } from '../doctor/RxPrint.jsx';
-import { ReceiptPrint } from './ReceiptPrint.jsx';
+import { ReceiptPrint, stepText } from './ReceiptPrint.jsx';
 import { checkout } from './checkout.js';
 
 // Reception's checkout, as a sheet over the front desk. Draft lives in ui.co.
@@ -26,7 +26,7 @@ export default function CheckoutSheet() {
     if (over > 0 && !window.confirm(`${inr(+co.paid)} is ${inr(over)} more than the total due. Keep ${inr(over)} as an advance?`)) return;
     if (!run((d) => checkout(d, { ...co, paid: co.paid === '' ? '0' : co.paid })).ok) return; // an empty box is saved as nothing paid, as the button says
     const rest = { ...ui.coDrafts }, now = getDb(); delete rest[co.qid];
-    // the receipt for this visit prints straight away
+    // the receipt prints straight away (the clinic asked for this); the button says so
     setUi({ co: null, coDrafts: rest, print: <ReceiptPrint db={now} visit={now.visits.find((y) => y.id === v.id)} /> });
   };
   const charge = sum(co.lines, (l) => l.price), prev = balBefore(db, p.id, v.id), due = prev + charge, paid = +co.paid || 0, nb = due - paid;
@@ -37,7 +37,7 @@ export default function CheckoutSheet() {
         const s = svByName(db, l.name), diff = s && !l.step && l.price !== null && s.price !== l.price;
         return (
           <div className="due" key={i}>
-            <span>{l.name}{l.teeth.length ? ' · ' + l.teeth.join(', ') : ''}{l.step ? <span className="sm muted"> · {l.step.toLowerCase()}</span> : null}{l.price === null ? <span className="badge warn"> enter price</span> : diff ? <span className="badge warn"> list {inr(s.price)}</span> : null}</span>
+            <span>{l.name}{l.teeth.length ? ' · ' + l.teeth.join(', ') : ''}{l.step ? <span className="sm muted"> · {stepText(l.step)}</span> : null}{l.price === null ? <> <span className="badge warn">enter price</span></> : diff ? <> <span className="badge warn">list {inr(s.price)}</span></> : null}</span>
             <input type="number" min="0" step="1" inputMode="numeric" value={l.price ?? ''} placeholder={s?.price ? String(s.price) : '₹'} style={{ width: 100, textAlign: 'right' }} aria-label={`Price for ${l.name}`}
               onChange={(e) => set({ lines: co.lines.map((y, j) => (j === i ? { ...y, price: e.target.value === '' ? null : +e.target.value } : y)) })} />
           </div>
@@ -71,7 +71,7 @@ export default function CheckoutSheet() {
         </div>
       )}
       {v.rx && <><div className="sec">Prescription</div><div className="row-actions"><div className="rx" style={{ flex: 1 }}>{v.rx}</div><button type="button" className="btn sm" onClick={() => setUi({ print: <RxPrint db={db} visit={v} /> })}>Print</button></div></>}
-      <div className="sec">Next visit {v.suggest && <span style={{ textTransform: 'none', fontWeight: 500 }}>· doctor suggests {v.nextReason || 'review'} in {NEXTS.find((n) => n[0] === v.suggest)?.[1]}</span>}</div>
+      <div className="sec">Next visit {(v.suggest || v.nextReason) && <span style={{ textTransform: 'none', fontWeight: 500 }}>· doctor suggests {v.nextReason || 'review'}{v.suggest ? ` in ${NEXTS.find((n) => n[0] === v.suggest)?.[1] || v.suggest + ' days'}` : ''}</span>}</div>
       {co.lines.some((l) => l.step === 'Measurement taken') && <p className="labnote">Lab work: book the fixing now. The date allows the lab 5 working days (Monday to Friday); change it if needed. If it arrives sooner, the patient shows on the call list to be offered an earlier slot.</p>}
       <div className="chips">{[['book', 'Book now'], ['remind', 'Remind later'], ['none', 'Not needed']].map(([k, l]) => chip(co.nextMode === k, l, () => set({ nextMode: k })))}</div>
       {co.nextMode !== 'none' && (
@@ -86,7 +86,7 @@ export default function CheckoutSheet() {
         <span><b>{inr(paid)}</b> received · {nb < 0 ? 'advance ' + inr(-nb) : 'balance ' + inr(nb)}</span>
         <span className="row-actions">
           {co.nextMode !== 'none' && p.mobile && <a className="btn wa" href={waLink(p, remind(db, p, co.date, co.reason, co.nextMode === 'book' ? co.time : ''))} {...linkTarget(waLink(p, ''))}>WhatsApp</a>}
-          <button type="button" className="btn primary lg" onClick={save}>{co.paid === '' ? 'Save — nothing paid today' : 'Save'}</button>
+          <button type="button" className="btn primary lg" onClick={save}>{co.paid === '' ? 'Save and print receipt — nothing paid today' : 'Save and print receipt'}</button>
         </span>
       </div>
     </Modal>

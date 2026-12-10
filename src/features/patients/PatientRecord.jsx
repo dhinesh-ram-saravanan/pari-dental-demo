@@ -23,7 +23,7 @@ export default function PatientRecord({ id }) {
     <>
       <Head title={`${p.title} ${p.name}`} sub={`Case sheet · Reg. No. ${p.reg} · ${p.cat === 'o' ? 'Orthodontics' : 'General'}`}>
         {inChair && <button type="button" className="btn primary" onClick={() => go('/doctor')}>Back to {inChair.id === p.id ? 'patient' : inChair.name} in chair</button>}
-        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Print case sheet</button>
+        <button type="button" className="btn ghost" onClick={() => printCase(db, p)}>Case sheet: print or save PDF</button>
         {!rec && <button type="button" className="btn primary" onClick={() => { setUi({ repPid: p.id }); go('/reports/new'); }}>Write report</button>}
         <>
           <button type="button" className="btn ghost" onClick={() => go('/register/' + p.id)}>Edit form</button>

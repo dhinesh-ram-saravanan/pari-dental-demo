@@ -1,36 +1,52 @@
-import { fmtD, sum, today } from '../core/format.js';
+import { fmtD, fmtS, sum, today } from '../core/format.js';
 import { atLab, labStatusLine } from '../features/lab/lab.js';
 import { caseProgress, itemText, pendingPlan } from './patients.js';
 // One patient's whole story, read from the database. The case sheet screen, the pop-up card and the print all use this.
 
-// "12 months ago", "3 days ago", "today"
+// "today", "yesterday", "3 days ago", "8 months ago", "2 years ago" (calendar months)
 export function ago(d, now = today()) {
-  const n = Math.round((new Date(now + 'T00:00:00') - new Date(d + 'T00:00:00')) / 864e5);
-  if (n <= 0) return 'today';
-  if (n < 31) return `${n} day${n === 1 ? '' : 's'} ago`;
-  const m = Math.round(n / 30.44);
-  if (m < 24) return `${m} month${m === 1 ? '' : 's'} ago`;
-  return `${Math.floor(m / 12)} years ago`;
+  const a = new Date(d + 'T00:00:00'), b = new Date(now + 'T00:00:00'), days = Math.round((b - a) / 864e5);
+  const months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0);
+  if (days < 1) return 'today';
+  if (months < 1) return days === 1 ? 'yesterday' : `${days} days ago`;
+  return months < 24 ? `${months} month${months > 1 ? 's' : ''} ago` : `${Math.floor(months / 12)} years ago`;
+}
+// "8 Apr", with the year only when it is not this year
+const when = (d, now) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(d.slice(0, 4) !== now.slice(0, 4) ? { year: 'numeric' } : {}) });
+
+// "You should have come": the single source for the history line, used by the case sheet and the doctor's "Not done yet" box.
+// Bookings for this patient since the item was planned, in the past, that were never kept ('booked' still, or marked missed).
+export const missedSince = (db, pid, since, now = today()) => (db.appointments || [])
+  .filter((a) => a.pid === pid && a.date >= since && a.date < now && (a.status === 'booked' || a.status === 'missed'))
+  .map((a) => a.date).sort();
+// x: an item from pendingPlan (needs pid, since; plannedNote if the doctor wrote one, else that day's visit notes are used).
+// → { what: 'Root Canal Treatment 36', planned: 'planned 8 Apr (8 months ago)', note: 'Deep caries…', missed: 'Booked 15 Apr — did not come.' }
+export function planHistory(db, x, now = today()) {
+  const m = missedSince(db, x.pid, x.since, now);
+  return {
+    what: itemText(x),
+    planned: `planned ${when(x.since, now)} (${ago(x.since, now)})`,
+    note: x.plannedNote || (db.visits || []).filter((v) => v.pid === x.pid && v.date === x.since).map((v) => v.notes).filter(Boolean).join(' '),
+    missed: m.length ? `Booked ${m.map((d) => when(d, now)).join(', ')} — did not come.` : '',
+  };
+}
+// One line: "Root Canal Treatment 36 — planned 8 Apr (8 months ago): Deep caries 36. Booked 15 Apr — did not come."
+export function planHistoryText(db, x, now = today()) {
+  const h = planHistory(db, x, now);
+  return `${h.what} — ${h.planned}${h.note ? ': ' + h.note.replace(/\.?$/, '.') : '.'}${h.missed ? ' ' + h.missed : ''}`;
 }
 
 const dayMonth = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 // How to show a pendingPlan item. Only 'todo' is red; work under way is shown calmly.
-//   { tone: 'lab',      text: 'At the lab: PFM crown 36 — measured 07/12 · at Precision Dental Lab · due back 14/12' }
+//   { tone: 'lab',      text: 'At the lab: PFM crown 36 — impression taken 07/12 · at Precision Dental Lab · due back 14/12' }
 //   { tone: 'progress', text: 'In progress: RCT – molar 36 — sitting 1 done 8 Dec' }
 //   { tone: 'todo',     text: 'Not done yet: Composite filling 36 — planned 8 Dec 2025 (12 months ago): Deep caries 36. Booked 15 Dec — did not come.' }
 export function pendingLabel(db, x) {
   if (x.atLab) { const s = labStatusLine(db, x.labOrder); return { tone: 'lab', text: `${atLab(x.labOrder) ? 'At the lab' : 'Back from the lab'}: ${itemText(x)} — ${s[0].toLowerCase() + s.slice(1)}` }; }
   if (x.inProgress) return { tone: 'progress', text: `In progress: ${itemText(x)} — sitting ${x.sittings} done${x.sittingOn ? ' ' + dayMonth(x.sittingOn) : ''}` };
-  return { tone: 'todo', text: `Not done yet: ${notDoneText(db, x)}` };
+  return { tone: 'todo', text: `Not done yet: ${planHistoryText(db, x)}` };
 }
 
-// "Composite filling 36 — planned 8 Dec 2025 (12 months ago): <that day's note>. Booked 15 Dec — did not come."
-// shortcut: a booking still 'booked' on a past date counts as missed; switch to the doctor chat's history helper once it exists.
-export function notDoneText(db, x) {
-  const note = (db.visits || []).find((v) => v.pid === x.pid && v.date === x.since && v.notes)?.notes || '';
-  const missed = (db.appointments || []).filter((a) => a.pid === x.pid && a.status === 'booked' && a.date >= x.since && a.date < today()).sort((a, b) => a.date.localeCompare(b.date));
-  return `${itemText(x)} — planned ${fmtD(x.since)} (${ago(x.since)})${note ? ': ' + note.replace(/\.?\s*$/, '.') : '.'}${missed.map((a) => ` Booked ${dayMonth(a.date)} — did not come.`).join('')}`;
-}
 
 // Every visit and every payment made on its own, oldest first, with the balance after each.
 // A visit reception has not checked out yet is shown as waiting: its bill is not on the balance yet.
@@ -66,6 +82,13 @@ export function storyPlans(db, pid) {
 }
 
 export const caseStory = (db, pid) => ({ pending: pendingPlan(db, pid).map((x) => ({ ...x, label: pendingLabel(db, x) })), entries: storyEntries(db, pid), ...storyPlans(db, pid) });
+
+// What the Date cell of a record line shows: the date on a day's first line, "planned 14/04" on a planned line, else blank.
+export const dateCell = (rows, i) => {
+  const r = rows[i], prev = rows[i - 1];
+  if (r.planned) return `planned ${r.date.slice(8)}/${r.date.slice(5, 7)}`;
+  return !prev || prev.date !== r.date || prev.planned ? fmtS(r.date) : '';
+};
 
 // The step as the paper record writes it.
 const stepWord = (step) => (!step ? 'Done' : step === 'Measurement taken' ? 'Impression taken' : step === 'Fitted' ? 'Fixed' : step);
