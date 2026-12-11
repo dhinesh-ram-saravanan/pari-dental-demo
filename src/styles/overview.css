@@ -38,17 +38,18 @@
 .cnt{font:inherit;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;min-width:44px;min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);cursor:pointer}
 .cnt:hover{border-color:var(--ink)}
 /* chart colours: categorical slots validated for both modes (dataviz palette), Other in neutral grey */
-:root{--tr1:#257de0;--tr2:#f47230;--tr3:#00b894;--tr4:#f2a600;--tr5:#ee7fac;--tr-other:#a39d92}
+:root{--tr1:#2f5f8f;--tr2:#cf7a3c;--tr3:#3c8c78;--tr4:#c9a23f;--tr5:#946a9c;--tr-other:#c9c3b8}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--tr1:#338ced;--tr2:#e76624;--tr3:#00a888;--tr4:#d28e05;--tr5:#e24d8b;--tr-other:#6f7b76}}
 :root[data-theme="dark"]{--tr1:#338ced;--tr2:#e76624;--tr3:#00a888;--tr4:#d28e05;--tr5:#e24d8b;--tr-other:#6f7b76}
 .trend{margin-top:28px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px}
 .trend h2{font-size:20px;margin:0 0 2px}
 .trend-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px}
-.trend-legend{display:flex;flex-wrap:wrap;gap:6px 8px;margin:14px 0 6px}
-.trend-legend button{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 9px;min-height:34px;cursor:pointer}
-.trend-legend button i{width:12px;height:12px;border-radius:3px}
-.trend-legend button[aria-pressed=false]{color:var(--muted);text-decoration:line-through;background:var(--sunk)}
-.trend-legend button[aria-pressed=false] i{opacity:.25}
+.trend-legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 4px}
+.trend-legend button{display:inline-flex;align-items:center;gap:7px;font:inherit;font-size:13px;color:var(--ink);background:none;border:0;padding:6px 0;min-height:32px;cursor:pointer}
+.trend-legend button i{width:10px;height:10px;border-radius:2px}
+.trend-legend button em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums}
+.trend-legend button[aria-pressed=false]{opacity:.4}
+.trend-legend button:hover{text-decoration:underline;text-underline-offset:3px}
 .trend-scroll{position:relative;overflow-x:auto;margin-top:6px}
 .trend-plot{position:relative;margin-top:6px}
 .trend-plot svg{display:block;width:100%;height:auto}
@@ -56,7 +57,9 @@
 .trend .ax text,.trend .mo,.trend .yr{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.trend .mo{font-size:11px}}
 .trend .yr{font-size:10px}
-.trend .dim rect:not(.hit){opacity:.4}
+.trend .ax.base line{stroke:var(--muted);stroke-opacity:.5}
+.trend .tot{fill:var(--ink);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.trend .band{fill:var(--sunk)}
 .trend .hit{fill:transparent;cursor:pointer}
 .trend-tip{position:absolute;top:6px;transform:translateX(14px);pointer-events:none;background:var(--surface);color:var(--ink);box-shadow:var(--float);border-radius:10px;padding:9px 12px;font-size:13px;min-width:170px;display:grid;gap:3px;z-index:2}
 .trend-tip.left{transform:translateX(calc(-100% - 14px))}
