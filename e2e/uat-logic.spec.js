@@ -60,6 +60,7 @@ test('lab work arrives → reception is notified → call and confirm → fixing
   // the doctor is kept informed too
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: /^Notifications/ }).click();
   await expect(page.locator('.notices li', { hasText: 'Lab work arrived, reception is calling for fixing' })).toContainText('Teeth Replacement 46 for Kavitha Ramesh');
 });
 
@@ -115,5 +116,5 @@ test('what one desk does shows up everywhere it matters', async ({ page }) => {
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(page.locator('.kpi', { hasText: 'Stock alerts' }).locator('.kv')).toHaveText(String(alerts));
-  await expect(page.locator('.kpi', { hasText: 'Patients today' })).toContainText('1 in the chair');
+  await expect(page.locator('.kpi', { hasText: 'Today · collected' })).toContainText(/\d+ patients? seen/); // who is in the chair lives on the doctor's Today page
 });

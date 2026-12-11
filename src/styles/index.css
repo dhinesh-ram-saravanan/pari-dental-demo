@@ -7,3 +7,4 @@
 @import './stationery.css';  /* letterhead report and prescription pad */
 @import './lists.css';       /* lab trail, patient names that open the card */
 @import './logs.css';        /* the Logs page */
+@import './overview.css';   /* the doctor's Overview */

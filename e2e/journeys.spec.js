@@ -152,11 +152,13 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     // The doctor is asked about the changed price.
     await setRole(page, 'Doctor');
     await page.getByRole('link', { name: 'Overview' }).click();
+    await page.getByRole('button', { name: /^Notifications/ }).click(); // alerts live behind the bell
     const alert = page.locator('.notices li', { hasText: 'Teeth Filling' });
     await expect(alert).toContainText('Reception charged ₹800 for Teeth Filling (Lakshmi Ramesh');
     await alert.getByRole('button', { name: 'Approve' }).click();
     await expect(toast(page)).toContainText('Teeth Filling is now ₹800');
-    await expect(page.locator('.kpi', { hasText: 'Collected today' })).toContainText('₹3,000');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.kpi', { hasText: 'Today · collected' })).toContainText('₹3,000');
   });
 });
 
@@ -272,10 +274,11 @@ test('8 · Overview: a KPI tile opens its log; dismiss and restore a notice', as
   await expect(log.locator('tbody tr')).toHaveCount(15); // a visit still at checkout is not owed yet
   await axe(page);
   await log.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: /Patients today/ }).click();
+  await page.getByRole('button', { name: /Today · collected/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Lakshmi Ramesh');
   await page.keyboard.press('Escape');
 
+  await page.getByRole('button', { name: /^Notifications/ }).click();
   const alerts = page.getByRole('region', { name: 'Alerts' }), stock = alerts.locator('li', { hasText: 'Stock:' });
   await stock.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Dismiss' }).click();
