@@ -115,6 +115,9 @@ test('what one desk does shows up everywhere it matters', async ({ page }) => {
   // doctor's Overview agrees with reception's numbers
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
-  await expect(page.locator('.kpi', { hasText: 'Stock alerts' }).locator('.kv')).toHaveText(String(alerts));
-  await expect(page.locator('.kpi', { hasText: 'Today · collected' })).toContainText(/\d+ patients? seen/); // who is in the chair lives on the doctor's Today page
+  await page.getByRole('radio', { name: 'Today' }).click();
+  await expect(page.locator('.kpi', { hasText: 'Patients · Today' })).toContainText(/General \d+ · Ortho \d+/); // who is in the chair lives on the doctor's Today page
+  await page.getByRole('button', { name: /^Notifications/ }).click(); // stock alerts live in the bell
+  const stock = await page.locator('.notices li', { hasText: 'Stock:' }).innerText();
+  expect(stock.match(/\((expired|out of stock|low stock|expires soon)\)/g)).toHaveLength(alerts);
 });

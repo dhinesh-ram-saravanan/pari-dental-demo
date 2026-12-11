@@ -16,7 +16,8 @@ test('1 · the call list leaves out patients already booked or waiting today', a
   const badge = await page.getByRole('link', { name: /^Appointments calendar/ }).locator('.count').innerText();
   await setRole(page, 'Doctor');
   await page.getByRole('link', { name: 'Overview' }).click();
-  await expect(page.locator('.kpi', { hasText: 'Today · collected' })).toContainText(`${badge} follow-up`); // both screens agree
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('region', { name: 'Alerts' })).toContainText(`${badge} follow-ups due today`); // both screens agree
 });
 
 test('2 · an unrelated booking does not count as the lab fixing', async ({ page }) => {

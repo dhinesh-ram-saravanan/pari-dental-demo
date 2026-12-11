@@ -158,7 +158,8 @@ test.describe.serial('2–4 · One visit, start to finish', () => {
     await alert.getByRole('button', { name: 'Approve' }).click();
     await expect(toast(page)).toContainText('Teeth Filling is now ₹800');
     await page.keyboard.press('Escape');
-    await expect(page.locator('.kpi', { hasText: 'Today · collected' })).toContainText('₹3,000');
+    await page.getByRole('radio', { name: 'Today' }).click();
+    await expect(page.locator('.kpi', { hasText: 'Collected · Today' })).toContainText('₹3,000');
   });
 });
 
@@ -274,8 +275,18 @@ test('8 · Overview: a KPI tile opens its log; dismiss and restore a notice', as
   await expect(log.locator('tbody tr')).toHaveCount(15); // a visit still at checkout is not owed yet
   await axe(page);
   await log.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: /Today · collected/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('Lakshmi Ramesh');
+  await page.getByRole('radio', { name: 'Today' }).click();
+  await page.getByRole('button', { name: /Collected · Today/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('Cash'); // today's sample payment
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Patients · Today/ }).click();
+  const pats = page.getByRole('dialog', { name: /Patients · Today/ });
+  await expect(pats).toContainText('Under treatment now');
+  await axe(page);
+  await pats.locator('button.cnt').first().click(); // a count opens its patients
+  await expect(page.getByRole('dialog', { name: /^Ortho · under treatment now/ })).toBeVisible();
+  await page.keyboard.press('Escape'); // back to the summary
+  await expect(pats).toBeVisible();
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: /^Notifications/ }).click();

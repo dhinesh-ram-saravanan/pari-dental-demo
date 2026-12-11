@@ -3,7 +3,7 @@ import { today } from '../../core/format.js';
 import { seed } from '../../core/seed.js';
 import { bal } from '../billing/balance.js';
 import { payDue } from '../billing/payments.js';
-import { caseMix, hm, inPeriod, kpiNumbers, kpis, orthoCases, periodRange } from './kpi.js';
+import { caseMix, inPeriod, kpiNumbers, kpis, monthlySeries, monthsBack, patientSplit, pctChange, periodRange, prevRange } from './kpi.js';
 
 // a fresh copy of the sample clinic for every test
 let db;
@@ -27,20 +27,17 @@ describe('periods', () => {
     const p = periodRange('last', '2026-12-10');
     expect(['2026-10-31', '2026-11-01', '2026-11-30', '2026-12-01', ''].map((d) => inPeriod(d, p))).toEqual([false, true, true, false, false]);
   });
-});
-
-describe('ortho cases', () => {
-  it('counts live now, started in the period and finished in the period', () => {
-    const d = { cases: [
-      { id: 'a', ortho: true, status: 'open', opened: '2026-12-02' },
-      { id: 'b', ortho: true, status: 'open', opened: '2026-06-01' },
-      { id: 'c', ortho: true, status: 'closed', opened: '2025-05-01' },
-      { id: 'e', ortho: true, status: 'closed', opened: '2025-01-01' },
-      { id: 'g', ortho: false, status: 'open', opened: '2026-12-03' },
-    ], visits: [{ caseId: 'c', date: '2026-11-20' }, { caseId: 'c', date: '2026-12-04' }, { caseId: 'e', date: '2026-10-01' }] };
-    const o = orthoCases(d, periodRange('month', '2026-12-10'));
-    expect([o.active, o.started, o.finished].map((x) => x.map((c) => c.id))).toEqual([['a', 'b'], ['a'], ['c']]);
-    expect(orthoCases(d, periodRange('last', '2026-12-10')).finished).toEqual([]); // c's last visit is in December
+  it('compare with the stretch just before', () => {
+    const r = (k, d, a, b) => { const p = prevRange(periodRange(k, d, a, b)); return [p.from, p.to]; };
+    expect(r('today', '2026-12-10')).toEqual(['2026-12-09', '2026-12-09']);
+    expect(r('week', '2026-12-10')).toEqual(['2026-11-30', '2026-12-03']);
+    expect(r('month', '2026-12-10')).toEqual(['2026-11-01', '2026-11-10']); // the same days last month
+    expect(r('month', '2026-03-31')).toEqual(['2026-02-01', '2026-02-28']); // kept inside February
+    expect(r('last', '2026-12-10')).toEqual(['2026-10-01', '2026-10-31']);
+    expect(r('year', '2026-12-10')).toEqual(['2025-01-01', '2025-12-10']);
+    expect(r('custom', '2026-12-10', '2026-12-05', '2026-12-07')).toEqual(['2026-12-02', '2026-12-04']);
+    expect([monthsBack('2026-01-15', 1), monthsBack('2024-03-31', 1), monthsBack('2026-12-10', 12)]).toEqual(['2025-12-15', '2024-02-29', '2025-12-10']);
+    expect([pctChange(12, 10), pctChange(5, 10), pctChange(3, 0), pctChange(0, 0)]).toEqual([20, -50, null, null]);
   });
 });
 
@@ -52,6 +49,7 @@ describe('what the clinic sees most', () => {
     V('p3', '2026-12-02', ['Root Canal Treatment', 4000]), V('p3', '2026-12-09', ['Root Canal Treatment', 0], ['Teeth Cleaning', 1000]),
     V('p4', '2026-12-03', ['Bite splint', 1500]), V('p5', '2026-12-04', ['Gum surgery (old name)', 2000]),
     V('p6', '2026-11-30', ['Root Canal Treatment', 4000]), // last month: left out
+    V('p6', '2026-11-08', ['Root Canal Treatment', 4000]), V('p7', '2026-11-09', ['Orthodontic Braces', 0], ['Orthodontic Braces', 0], ['Orthodontic Braces', 0], ['Orthodontic Braces', 0]), // 1–10 Nov: compared with
   ] };
   it('counts patients, visits, shares and money, most first', () => {
     const m = caseMix(d, periodRange('month', '2026-12-10'));
@@ -63,9 +61,11 @@ describe('what the clinic sees most', () => {
       ['Teeth Cleaning', 1, 1, 13, 1000],
     ]);
     expect([m.general, m.ortho]).toEqual([62, 38]);
+    expect(m.list.map((r) => [r.prev, r.change])).toEqual([[4, -25], [1, 100], [0, null], [0, null]]); // vs 1–10 Nov
+    expect([m.patients, m.billed, m.prevTotal, m.change]).toEqual([5, 48500, 5, 60]);
   });
   it('an empty period has nothing to show', () => {
-    expect(caseMix(d, periodRange('custom', '2026-12-10', '2020-01-01', '2020-01-31'))).toEqual({ list: [], total: 0, ortho: 0, general: 0 });
+    expect(caseMix(d, periodRange('custom', '2026-12-10', '2020-01-01', '2020-01-31'))).toMatchObject({ list: [], total: 0, ortho: 0, general: 0, patients: 0, change: null });
   });
   it('works on the sample clinic', () => {
     const m = caseMix(db, periodRange('year'));
@@ -75,30 +75,58 @@ describe('what the clinic sees most', () => {
   });
 });
 
+describe('treatments by month', () => {
+  const svc = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => ({ name, cat: 'g' })).concat({ name: 'Other', other: true });
+  const V = (date, ...names) => ({ pid: 'p', date, services: names.map((name) => ({ name })) });
+  it('gives 12 months, the top five services and the rest as Other', () => {
+    const d = { services: svc, visits: [V('2026-12-01', 'A', 'A', 'B', 'C', 'D', 'E', 'F', 'Typed in'), V('2026-01-20', 'A', 'B'), V('2025-12-31', 'A'), V('2027-01-01', 'A')] };
+    const m = monthlySeries(d, '2026-12-10');
+    expect([m.months.length, m.months[0], m.months[11]]).toEqual([12, '2026-01', '2026-12']);
+    expect(m.series.map((x) => x.name)).toEqual(['A', 'B', 'C', 'D', 'E', 'Other']);
+    expect(m.series[0].counts[0]).toBe(1); // January; December 2025 and 2027 are outside
+    expect(m.series[0].counts[11]).toBe(2);
+    expect(m.series[5].counts[11]).toBe(2); // F (6th) and the typed-in one
+  });
+  it('leaves Other out when there is none, and matches the case mix on the sample clinic', () => {
+    expect(monthlySeries({ services: svc, visits: [V('2026-12-01', 'A')] }, '2026-12-10').series.map((x) => x.name)).toEqual(['A']);
+    const m = monthlySeries(db), last = m.series.reduce((a, x) => a + x.counts[11], 0);
+    expect(last).toBe(caseMix(db, { from: t.slice(0, 7) + '-01', to: t.slice(0, 7) + '-31' }).total);
+  });
+});
+
+describe('patient split', () => {
+  it('splits seen patients into General and Ortho, and whether they are under treatment', () => {
+    const d = {
+      services: [{ name: 'Filling', cat: 'g' }, { name: 'Orthodontic Braces', cat: 'o' }],
+      cases: [{ id: 'c1', pid: 'o1', ortho: true, status: 'open', items: [] }, { id: 'c2', pid: 'o2', ortho: true, status: 'closed', items: [] },
+        { id: 'c3', pid: 'g1', ortho: false, status: 'open', opened: '2026-12-01', items: [{ id: 'i', name: 'Filling', teeth: [], done: false, sittings: 0 }] },
+        { id: 'c4', pid: 'g2', ortho: false, status: 'open', opened: '2026-12-01', items: [{ id: 'j', name: 'Filling', teeth: [], done: true }] }],
+      visits: [{ pid: 'o1', caseId: 'c1', date: '2026-12-02', services: [] }, { pid: 'o2', date: '2026-12-03', services: [{ name: 'Orthodontic Braces' }] },
+        { pid: 'g1', caseId: 'c3', date: '2026-12-04', services: [{ name: 'Filling' }] }, { pid: 'g2', caseId: 'c4', date: '2026-12-05', services: [{ name: 'Filling' }] }, { pid: 'g3', date: '2026-11-05', services: [] }],
+      patients: [{ id: 'g2', created: '2026-12-05' }, { id: 'x', created: '2026-12-06', imported: true }], labOrders: [],
+    };
+    const p = patientSplit(d, periodRange('month', '2026-12-10'));
+    expect(p).toEqual({ seen: ['o1', 'o2', 'g1', 'g2'], ortho: { now: ['o1'], not: ['o2'] }, general: { now: ['g1'], not: ['g2'] }, newp: ['g2'] });
+  });
+});
+
 describe('cards', () => {
-  it('match the seeded day: seven cards, the period in their labels', () => {
-    const k = kpiNumbers(db);
-    expect(k).toMatchObject({ patientsToday: 7, seen: 3, waiting: 3, collectedToday: 2500, paymentsToday: 1, avgChair: 22, timedVisits: 3, activeOrtho: 7, newPatients: 1, stockAlerts: 6 });
-    expect(k.net).toBe(k.collected - k.spent);
+  it('four cards, the period in their labels', () => {
     const K = kpis(db, periodRange('last'));
-    expect(K.map((x) => x.k)).toEqual(['today', 'col', 'exp', 'dues', 'newp', 'ortho', 'stock']);
-    expect(K.find((x) => x.k === 'col').l).toBe('Collected · Last month');
-    expect(K.find((x) => x.k === 'today').v).toBe(kpis(db, periodRange('year')).find((x) => x.k === 'today').v); // today ignores the period
+    expect(K.map((x) => x.k)).toEqual(['col', 'exp', 'dues', 'pat']);
+    expect(K.map((x) => x.l)).toEqual(['Collected · Last month', 'Spent · Last month', 'Pending dues', 'Patients · Last month']);
+    const n = kpiNumbers(db, periodRange('today'));
+    expect(n).toMatchObject({ collected: 2500, payments: 1, newPatients: 1 });
+    expect(n.general + n.ortho).toBe(n.seen);
+    expect(kpis(db, periodRange('today'))[3].s).toEqual([`General ${n.general} · Ortho ${n.ortho}`, '1 new']);
   });
   it('move with payments and expenses, and follow the period', () => {
     const a = kpiNumbers(db), owes = db.patients.find((p) => bal(db, p.id) >= 100);
     payDue(db, owes.id, 100, 'UPI');
     db.expenses.push({ id: 'e', date: t, category: 'Other', item: 'x', amount: 40 });
     const b = kpiNumbers(db);
-    expect([b.collectedToday - a.collectedToday, b.collected - a.collected, a.dues - b.dues, b.spent - a.spent, b.net - a.net]).toEqual([100, 100, 100, 40, 60]);
-    expect(kpiNumbers(db, periodRange('today')).collected).toBe(b.collectedToday);
+    expect([b.collected - a.collected, a.dues - b.dues, b.spent - a.spent, b.net - a.net]).toEqual([100, 100, 40, 60]);
+    expect(kpiNumbers(db, periodRange('today')).collected).toBe(2600);
     expect(kpiNumbers(db, periodRange('year')).collected).toBeGreaterThanOrEqual(b.collected);
-  });
-  it('chair time leaves out stays over 3 hours and reads in hours past 60 min', () => {
-    const a = kpiNumbers(db);
-    db.visits.push({ id: 'long', pid: db.patients[0].id, date: t, inTime: '08:00', outTime: '18:12', services: [] });
-    expect(kpiNumbers(db)).toMatchObject({ avgChair: a.avgChair, timedVisits: a.timedVisits, longStays: 1 });
-    expect(kpis(db).find((x) => x.k === 'today').s.join()).toContain('1 over 3 h left out');
-    expect([hm(45), hm(60), hm(61), hm(136), hm(605)]).toEqual(['45 min', '60 min', '1 h 1 min', '2 h 16 min', '10 h 5 min']);
   });
 });
